@@ -1,0 +1,62 @@
+# Installation and upgrades
+
+[Overview](../README.md) · [Settings](SETTINGS.md) · [Feature guide](FEATURES.md)
+
+## Install a bundle
+
+Install on a trusted [DSH Web host](../README.md#compatibility). The plugin uses host services that can vary between prereleases. The archive bundles Zod, the activation patch, the preset helper and these guides.
+
+1. Back up the Web profile and its data. Put the `.tgz` archive in a stable folder on the host. DSH can retain that path in the profile.
+2. Use **Plugins → Add plugin** with the host-side archive path, or use the following command. Choose one method.
+
+   ```sh
+   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.4.tgz" --offline --ignore-scripts
+   ```
+
+3. Run `dsh web --dump-config` locally. Expect a single `id: dsh-enhanced` row. Avoid sharing complete configuration dumps.
+4. Wait for running work to finish, restart DSH and refresh the page. Check the Chat and Work selector, the General settings and `/verify status` in a new conversation.
+
+If the host needs a package manager or missing dependencies, prepare them first. Python 3 and Bash support extra parse checks. Sharp enables image transforms. FFmpeg is optional for media previews. The Recycle Bin requires DSH’s local JSONL session store. Other storage backends and service supervisors should be evaluated in a disposable profile.
+
+## Smart Compaction
+
+Fresh installs leave the host’s agent presets intact. **The General settings switch only controls presets already using the Enhanced engine.** Without such a preset, DSH keeps its existing engine.
+
+**Custom presets.** In the relevant preset’s plugin list, locate the `compaction` group and its existing `compaction-basic` row. Change that row’s `name` from `@deepseek-ai/dsh-compaction-basic` to `dsh-enhanced/compaction`. Keep its ID, options and sibling plugins. Never register two compaction engines for one group.
+
+**Stock presets.** The optional helper reads stock definitions from a trusted DSH installation. Run it from the source tree or extracted archive. Select only the desired presets from `standard`, `chat`, `ptc`, `minimal` and `cordis`.
+
+```sh
+export DSH_INSTALL_DIR="/path/to/dsh-installation"
+node tools/presets.mjs standard ptc > enhanced-presets.local.yml
+```
+
+The helper prints reviewable YAML. It does not read or write your profile. Compare the output with your current settings, then merge the selected rows into the profile’s top-level patch list. Replace a bare `[]` only on an empty profile. DSH replaces the preset’s entire configuration when applying these rows. Keep local edits and avoid duplicate IDs. Check the composed configuration, restart and use `/compact status` in a participating session. Regenerate stock overrides after upgrading DSH.
+
+**Migrating older Enhanced presets.** To reproduce the older four-preset tuning, run `node tools/presets.mjs --legacy standard ptc minimal cordis`. This explicitly sets a 90% threshold, 4,096 headroom tokens, a 16,384-token summary cap and Smart Compaction. Where supported it also requests timed questions, a 90-second fetch timeout and a 40,000-character fetch limit. The host retains its own preset ordering. Omit `--legacy` to leave those unrelated options alone.
+
+To revert, remove only generated overrides or restore the original engine name in custom presets. Disabling adaptive scheduling in Settings leaves the Enhanced engine and its manual command installed.
+
+## Upgrade and remove
+
+- Keep a backup of the previous archive and profile. Review existing overrides before upgrading. A profile-level engine reference can outlive a package change. A setting saved by the previous version continues to use the same DSH storage domain.
+- When migrating an installation using a manual insertion, remove the duplicate insertion before enabling the bundle. Preserve sibling rows and any custom configuration. The legacy `install.sh` route is for npm-managed DSH roots and modifies their dependencies. Review `./install.sh --help` before using it. It does not perform a DSH profile bundle install.
+- An optional [file protection example](../examples/file-protection.patch.yml) enables DSH’s native read-before-edit policy where that host row exists. It is independent of Enhanced and does not cover shell commands.
+- Before uninstalling, recover any deleted sessions you want to keep. Remove Enhanced engine references and plugin overrides from your profile. Run `dsh plugin --profile web remove dsh-enhanced`, restart when idle, then refresh. Confirm the host starts and the stock presets work. A manual root installation must be removed through its original package manager.
+- To roll back, restore the prior profile and archive together. Preserve session data. Stopping or removing Enhanced also stops its Recycle Bin cleanup and its enforcement of Chat permissions.
+
+## Build and test
+
+Use a dedicated DSH installation containing `node_modules/@deepseek-ai`, the host’s Pi libraries and Sharp. In the source checkout, use a clean dependency install and run the suite before packing.
+
+```sh
+export DSH_INSTALL_DIR="/path/to/test-dsh"
+npm ci --ignore-scripts
+npm test
+npm run test:guarded
+npm run pack:release
+```
+
+The release command writes a runtime archive to `dist` without development scripts or dependency test suites. The test runner creates a temporary DSH home and temporarily links host packages into the checkout. It refuses mismatched existing links and removes the links it created. Run the two test commands sequentially. Native tests use temporary files, a loopback server, permission checks, child processes and synthetic inference responses. Run them on Linux with DSH’s local isolation support. Set `DSH_ENHANCED_TEST_SYSTEMD=1` only when testing temporary replacement processes with an available Linux user service manager.
+
+Before distribution, install the packed archive in a fresh profile, inspect preset changes, test sign-in, start a conversation, then remove the plugin and compare the restored configuration. Keep test profiles, dependency directories and generated archives outside version control.

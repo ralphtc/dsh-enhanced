@@ -1,0 +1,3 @@
+# Optional native read-before-edit protection for DSH file tools.
+- id: fs-observation-policy
+  disabled: false

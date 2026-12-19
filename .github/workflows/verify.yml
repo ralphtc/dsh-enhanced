@@ -1,0 +1,37 @@
+name: Verify DSH Enhanced
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Prepare a test host
+        run: |
+          npm ci --ignore-scripts --no-audit
+          npm install --prefix "$RUNNER_TEMP/host" --ignore-scripts --no-audit @deepseek-ai/dsh@0.3.0-rc.4
+          echo "DSH_INSTALL_DIR=$RUNNER_TEMP/host" >> "$GITHUB_ENV"
+      - name: Check behavior and the install archive
+        run: |
+          npm test
+          bash -n install.sh
+          archive=$(npm run --silent pack:release -- "$RUNNER_TEMP")
+          tar -tzf "$RUNNER_TEMP/$archive" > "$RUNNER_TEMP/contents"
+          grep -Fx 'package/node_modules/zod/package.json' "$RUNNER_TEMP/contents"
+          grep -Fx 'package/tools/presets.mjs' "$RUNNER_TEMP/contents"
+          grep -Fx 'package/docs/FEATURES.md' "$RUNNER_TEMP/contents"
+          if grep -Eq '^package/(media|test|\.git|\.env|presets\.patch\.yml|node_modules/@deepseek-ai)(/|$)' "$RUNNER_TEMP/contents"; then exit 1; fi

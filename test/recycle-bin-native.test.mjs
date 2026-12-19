@@ -1,0 +1,86 @@
+import { Context } from '@deepseek-ai/cordis';
+import SessionStore from '@deepseek-ai/dsh-session-store';
+import SessionData from '@deepseek-ai/dsh-session-data-persisted';
+import { buildSessionHeader } from '@deepseek-ai/dsh-session';
+import Projections from '@deepseek-ai/dsh-session-projection';
+import AgentRegistry from '@deepseek-ai/dsh-agent';
+import * as Persistence from '@deepseek-ai/dsh-session-persistence-jsonl';
+import Query from '@deepseek-ai/dsh-session-query-sqlite';
+import Storage from '@deepseek-ai/dsh-storage';
+import * as StorageJson from '@deepseek-ai/dsh-storage-json';
+import * as StorageDomain from '@deepseek-ai/dsh-storage-domain';
+import Workspace from '@deepseek-ai/dsh-workspace';
+import { RecycleBin, RETENTION_MS } from '../lib/recycle-bin.js';
+import { mkdtemp, rm, access } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import assert from 'node:assert/strict';
+for (const compression of ['none', 'zstd']) {
+const home = await mkdtemp(join(tmpdir(), 'dsh-native-bin-'));
+const ctx = new Context();
+const fibers=[];
+async function mount(plugin, config) { const fiber = ctx.plugin(plugin, config); fibers.push(fiber); await fiber.await(); }
+let bin;
+try {
+ await mount(SessionStore); await mount(SessionData); await mount(Projections); await mount(AgentRegistry);
+ await mount(Persistence, {root:join(home,'sessions'), compression});
+ await mount(Storage); await mount(StorageJson,{root:join(home,'storages')}); await mount(StorageDomain,{backend:'json'});
+ await mount(Workspace); await mount(Query,{path:':memory:',openAt:'startup'});
+ await mount({name:'fixture-factory',inject:['agents','sessions','sessionData','sessionPersistence'],apply(scope){
+   // Session data owns the stored log; publish the Session the way AgentLoop does.
+   async function publish(data, mode){
+     const session=scope.sessions.prepare(data,{mode});
+     await data.flush();
+     const detachSession=scope.sessions.enter(session);
+     const agent={id:session.id,session,status:'idle'};
+     const detachAgent=scope.agents.enter(agent,undefined);
+     scope.sessions.announce(session); await scope.agents.announce(agent,'startup');
+     let closing;
+     return {agent,dispose(){return closing??=(async()=>{ await scope.sessions.flush(session); detachAgent(); detachSession(); await data.close(); })();}};
+   }
+   scope.agents.setFactory({
+     async createAgent(_owner, options){ return publish(await scope.sessionData.create(buildSessionHeader(options.sessionId,options.meta)),'create'); },
+     async createFromData(_owner, data, options){ return publish(data,options.mode); },
+     async resume(){throw Error('unused')}});
+ }});
+ const service={async list(){return {items:(await ctx.sessionQuery.listSessions()).map(row=>({sessionId:row.header.id}))}}};
+ const binCtx=ctx.extend({sessionController:service});
+ let now=Date.now();
+ bin=await new RecycleBin(binCtx,{now:()=>now}).init();
+ const owned=await ctx.agents.create({sessionId:'native-a',meta:{cwd:home}});
+ owned.agent.session.append('session/title',{title:'Native example',source:{kind:'user'},messageSeqs:[]});
+ await ctx.sessions.flush(owned.agent.session);
+ const header=(await ctx.sessionPersistence.stat('native-a')).header;
+ const directory=dirname(ctx.sessionPersistence.locate(header).path);
+ assert.equal((await ctx.sessionQuery.listSessions()).length,1);
+ await ctx.workspaceRegistry.pinSession('native-a');
+ await bin.delete('native-a');
+ assert.equal((await ctx.sessionQuery.listSessions()).length,0);
+ assert.equal((await bin.list())[0].title,'Native example');
+ assert.equal(ctx.sessions.get('native-a'),undefined);
+ await bin.restore('native-a');
+ assert.equal((await ctx.sessionQuery.listSessions()).length,1);
+ assert(ctx.workspaceRegistry.pinnedSessionIds.includes('native-a'));
+ await bin.delete('native-a'); now+=RETENTION_MS; await bin.sweep();
+ assert.deepEqual(await bin.list(),[]);
+ await assert.rejects(access(directory),{code:'ENOENT'});
+ assert.equal((await ctx.sessionQuery.listSessions()).length,0);
+ // Work in progress, reported and stopped through DSH's own archive events
+ // (the way dsh-jobs answers them): refused first, stopped on request.
+ const running=new Set(['native-busy']), stopped=[];
+ await mount({name:'fixture-activity',apply(scope){
+   scope.on('workspace/session-activity',async({sessionId},next)=>{ const rest=await next(); return running.has(sessionId)?[{kind:'job',items:[{id:'job-1',label:'npm run dev'}]},...rest]:rest; });
+   scope.on('workspace/session-stop',({sessionId})=>{ stopped.push(sessionId); running.delete(sessionId); });
+ }});
+ const busy=await ctx.agents.create({sessionId:'native-busy',meta:{cwd:home}});
+ await ctx.sessions.flush(busy.agent.session);
+ await assert.rejects(bin.delete('native-busy'),error=>{ assert.equal(error.status,409); assert.deepEqual(error.details,{code:'session-active',activity:[{kind:'job',items:[{id:'job-1',label:'npm run dev'}]}]}); return true; });
+ assert.deepEqual(await bin.list(),[]); assert(!ctx.workspaceRegistry.archivedSessionIds.includes('native-busy'));
+ assert.notEqual(ctx.sessions.get('native-busy'),undefined); assert.deepEqual(stopped,[]);
+ await bin.delete('native-busy',{stopActivity:true});
+ assert.deepEqual(stopped,['native-busy']); assert.equal(ctx.sessions.get('native-busy'),undefined);
+ assert.deepEqual((await bin.list()).map(item=>item.sessionId),['native-busy']);
+ console.log('PASS native Cordis/AgentRegistry/SessionStore/JSONL/Workspace/SQLite delete, recover and purge (' + compression + ')');
+ console.log('PASS native workspace/session-activity refusal and workspace/session-stop on delete (' + compression + ')');
+} finally { await bin?.close(); for (const f of fibers.reverse()) await f.dispose(); await rm(home,{recursive:true,force:true}); }
+}

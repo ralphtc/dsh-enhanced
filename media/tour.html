@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>DSH Enhanced · Guided tour</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f4fc;color:#172043;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1370px;margin:auto;padding:32px}
+header,nav,footer,.brand,.dots,.pager{display:flex;align-items:center;gap:12px}
+header,footer{justify-content:space-between;flex-wrap:wrap}
+.brand{font-size:21px;letter-spacing:-.6px;font-weight:750}
+button,a{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;background:transparent;padding:9px 14px;font-size:14px;font-weight:600}
+button:focus-visible,a:focus-visible{outline:3px solid #079776;outline-offset:4px}
+button:hover{background:#dfe3fa}
+nav{gap:3px;flex-wrap:wrap}
+nav button[aria-current=true],#next{background:#464cca;color:white}
+article{position:relative;display:grid;grid-template-columns:28% 1fr;align-items:center;aspect-ratio:16/9;background:radial-gradient(ellipse at 85% 45%,#393d8c,#1d2350 60%,#141b40);overflow:hidden;margin:25px 0;border-radius:22px;color:white;isolation:isolate}
+article:before{content:"";position:absolute;inset:0 0 0 29%;background:radial-gradient(#fff2 1px,transparent 1px) 0 0/16px 16px;z-index:-1}
+.copy{padding:0 2vw 0 3vw}
+.copy .brand{position:absolute;top:6%;font-size:clamp(15px,1.75vw,25px);font-family:Lato,system-ui,sans-serif}
+.copy .brand img{width:1.85em}
+.label{font:800 clamp(12px,1.1vw,16px)/1.4 Lato,system-ui,sans-serif;letter-spacing:2px;color:#a7b5ff;text-transform:uppercase}
+h1{font:900 clamp(27px,3.4vw,48px)/1.06 Lato,system-ui,sans-serif;letter-spacing:-.034em;margin:16px 0 20px}
+p{margin:0;color:#d5daf5;font:500 clamp(16px,1.65vw,23px)/1.44 Lato,system-ui,sans-serif}
+.dots{position:absolute;bottom:9%;width:21%;gap:6px}
+.dots i{height:5px;flex:1;border-radius:9px;background:#ffffff35}
+.dots .seen{background:#9faaf9}
+.dots .active{background:#79f3d4}
+figure{position:relative;margin:0 4.3% 0 0;aspect-ratio:112/73;overflow:hidden;background:#fff;border-radius:13px;box-shadow:0 20px 58px #060b2955}
+figure a,figure img{width:100%;height:100%;display:block;object-fit:contain}
+figure a:focus-visible{outline-offset:-5px}
+.pager{gap:6px}#back{border:1px solid #c2c9de}
+footer{color:#394469;font-size:14px}
+#full{color:#4247b5;font-weight:650}
+@media(max-width:900px){
+main{padding:18px}article{display:block;aspect-ratio:auto;padding:22px}article:before,.copy .brand{display:none}
+.copy{padding:0}.dots{position:static;width:100%;margin:20px 0}
+h1{margin:8px 0}figure{margin:0}nav button{padding:7px 9px}footer{gap:15px}
+}
+@media(max-width:520px){main{padding:14px}article{padding:18px 12px;margin:14px 0}.copy{padding:0 6px}figure{border-radius:6px}#full{margin-right:auto}header,footer{gap:8px}nav{font-size:12px}footer>span{width:100%}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><img src="mark.svg" alt="" width="36">DSH Enhanced</div>
+<nav aria-label="Tour chapters"></nav>
+</header>
+<article>
+<div class="copy">
+<div class="brand"><img src="mark.svg" alt="">DSH Enhanced</div>
+<div aria-live="polite" aria-atomic="true">
+<div class="label"></div><h1></h1><p></p>
+</div>
+<div class="dots" aria-hidden="true"></div>
+</div>
+<figure><a target="_blank" rel="noopener" aria-label="Open full screenshot"><img alt=""></a></figure>
+</article>
+<footer>
+<span>DSH Web · Scripted replies, real file edits and test results. Use ← and → to navigate.</span>
+<a id="full" target="_blank" rel="noopener">Full image</a>
+<div class="pager"><button id="back">Previous</button><button id="next">Next →</button></div>
+</footer>
+<noscript>Open the screenshots in the screens folder or read the visual guide in the source repository.</noscript>
+</main>
+<script>
+const chapters = [
+  ["Verification", [
+    ["criteria", "Pin a requirement", "Use /criteria set to specify the header the CSV export must include.", "The Work composer names the Project and Hours columns."],
+    ["check", "Run the test", "The first row contains data. The test expected the column names first.", "The agent explains why the CSV test failed."],
+    ["failure", "Inspect the failure", "Link the check to C1. Expand the row to see which test exited with an error.", "The Verification tab shows check 25 failed with exit 1."],
+    ["edit", "Fix the export", "The agent edits one line and reruns the test. Review the file change in Chat.", "The export.mjs edit card shows one added and one removed line."],
+    ["verified", "Confirm the fix", "Use the exact paths from /artifacts. Link the fresh result to C1 and review its scope.", "Check 96 passed with no later tracked edits in scope."]
+  ]],
+  ["Chat and recovery", [
+    ["chat", "Ask in Chat", "Use read-only Chat for a question. Switch to Work for project edits.", "The Chat badge shows read-only access."],
+    ["chat-actions", "Manage a chat", "Open the actions menu beside a chat to pin, rename, fork, archive or delete it.", "The open chat menu includes Delete chat."],
+    ["recycle-bin", "Recover a session", "Open Settings and select Recycle Bin. Check the deadline before choosing Recover.", "A deleted chat can be recovered for 14 days."]
+  ]],
+  ["Settings", [
+    ["verification-settings", "Choose what to track", "Expand Tasks and verification in General to control evidence, reviews and reminders.", "The task controls include verification and activity protection."],
+    ["image-settings", "Budget images", "Choose how many captures stay in context and the size of comparison tiles.", "The image settings show the current budget and reuse options."],
+    ["compaction", "Check the preset", "Smart Compaction needs an Enhanced preset. The status here shows that none is loaded.", "A fresh profile has no active Enhanced engine or profile ceiling."],
+    ["host-controls", "Manage the host", "Restart and shutdown affect every connected session. Review running work first.", "DSH controls offers separate restart and shutdown actions."]
+  ]],
+  ["Check details", [
+    ["unknown", "Check the paths", "A test can exit successfully with unknown coverage. Inspect /artifacts and match the paths exactly.", "The scope has missing or unobserved paths."],
+    ["mobile", "Review on mobile", "On a narrow screen, look under the tab overflow menu for Verification.", "A phone-width view shows the passing check and the three recent results."]
+  ]]
+];
+const $ = s => document.querySelector(s);
+let chapter = 0, index = 0;
+function show(c, i) {
+  chapter = c;
+  index = i;
+  const [name, slides] = chapters[c];
+  const [file, title, text, alt] = slides[i];
+  document.querySelectorAll("nav button").forEach((el,j) => el.setAttribute("aria-current", String(j === c)));
+  $(".label").textContent = name + "  /  " + String(i + 1).padStart(2,"0");
+  $("h1").textContent = title;
+  $("p").textContent = text;
+  $("figure img").alt = alt;
+  $("#full").href = $("figure a").href = $("figure img").src = "screens/" + file + ".png";
+  $(".dots").replaceChildren(...slides.map((_,j) => {
+    const bar = document.createElement("i");
+    bar.className = j < i ? "seen" : j === i ? "active" : "";
+    return bar;
+  }));
+}
+function move(step) {
+  let i = index + step, c = chapter;
+  if (i < 0) {
+    c = (c + chapters.length - 1) % chapters.length;
+    i = chapters[c][1].length - 1;
+  } else if (i === chapters[c][1].length) {
+    c = (c + 1) % chapters.length;
+    i = 0;
+  }
+  show(c, i);
+}
+chapters.forEach(([name], c) => {
+  const button = document.createElement("button");
+  button.textContent = name;
+  button.onclick = () => show(c, 0);
+  $("nav").append(button);
+});
+$("#back").onclick = () => move(-1);
+$("#next").onclick = () => move(1);
+document.addEventListener("keydown", e => {
+  if (e.altKey || e.metaKey || e.ctrlKey) return;
+  if (e.key === "ArrowLeft") move(-1);
+  if (e.key === "ArrowRight") move(1);
+});
+show(0, 0);
+</script>
+</body>
+</html>

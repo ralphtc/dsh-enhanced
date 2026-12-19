@@ -1,0 +1,136 @@
+{
+  "name": "dsh-enhanced",
+  "version": "3.24.0-rc.4",
+  "description": "Chat and project workspaces, conversation recovery, file checks and optional smart compaction for DeepSeek Harness Web.",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./compaction": "./lib/compaction.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "license": "MIT",
+  "scripts": {
+    "test": "node tools/test.mjs",
+    "test:evaluations": "node --test test/evaluations.test.mjs",
+    "test:reliability": "node --test test/reliability.test.mjs",
+    "test:guarded": "node tools/test.mjs --guarded",
+    "test:task-quality": "node --test test/task-quality.test.mjs",
+    "test:continuity": "node --test test/continuity.test.mjs",
+    "test:recovery-matrix": "node --test test/recovery-matrix.test.mjs",
+    "test:recall": "node --test test/recall.test.mjs",
+    "test:client": "node test/client.test.mjs",
+    "test:video-size": "node test/video-size.test.mjs",
+    "test:question-card": "node test/question-card.test.mjs",
+    "test:conversation": "node test/conversation.test.mjs",
+    "test:routes": "node test/route.test.mjs",
+    "test:compaction": "node test/compaction.test.mjs",
+    "test:compaction-safety": "node test/compaction-safety.test.mjs",
+    "test:compaction-lifecycle": "node test/compaction-lifecycle.test.mjs",
+    "test:compaction-controls": "node test/compaction-controls.test.mjs",
+    "test:compaction-checkpoint": "node test/compaction-checkpoint.test.mjs",
+    "test:restart": "node --test test/restart-process.test.mjs",
+    "test:trampoline": "node test/trampoline.test.mjs",
+    "test:pdf": "node test/extract.test.mjs",
+    "test:recycle-bin": "node test/recycle-bin.test.mjs",
+    "test:recycle-bin-native": "node test/recycle-bin-native.test.mjs",
+    "test:process-auth": "node test/process-auth-native.test.mjs",
+    "test:compaction-manual": "node test/compaction-manual.test.mjs",
+    "test:ui-preferences": "node test/ui-preferences.test.mjs",
+    "test:continuation": "node test/continuation-native.test.mjs",
+    "test:model-residency": "node test/model-residency.test.mjs",
+    "test:continuation-preferences": "node test/continuation-preferences.test.mjs",
+    "test:continuation-composer": "node test/continuation-composer.test.mjs",
+    "test:user-words": "node test/user-words-native.test.mjs",
+    "test:answered-messages": "node test/answered-messages.test.mjs",
+    "test:visual-context": "node --test test/visual-context.test.mjs",
+    "test:image-budget": "node test/image-budget.test.mjs",
+    "test:edit-checks": "node test/edit-checks.test.mjs",
+    "test:edit-checks-native": "node test/edit-checks-native.test.mjs",
+    "test:login-layout": "node test/login-layout.test.mjs",
+    "test:chat-mode": "node test/chat-mode-native.test.mjs",
+    "test:chat-draft": "node test/chat-draft.test.mjs",
+    "pack:release": "node tools/pack.mjs"
+  },
+  "files": [
+    "lib",
+    "examples",
+    "install.sh",
+    "README.md",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "tools/presets.mjs",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": ">=0.3.0-alpha.1"
+  },
+  "devDependencies": {
+    "linkedom": "0.18.13"
+  },
+  "dependencies": {
+    "zod": "4.6.6"
+  },
+  "bundleDependencies": [
+    "zod"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-client-ui-primitives": ">=0.3.0-alpha.1",
+    "@deepseek-ai/dsh-compaction-basic": ">=0.3.0-alpha.1",
+    "@deepseek-ai/dsh-home-paths": ">=0.3.0-alpha.1",
+    "@deepseek-ai/dsh-llm": ">=0.3.0-alpha.1",
+    "@deepseek-ai/dsh-session": ">=0.3.0-alpha.1",
+    "@deepseek-ai/dsh-session-store": ">=0.3.0-alpha.1",
+    "@deepseek-ai/dsh-session-persistence-jsonl": ">=0.3.0-alpha.1",
+    "@deepseek-ai/dsh-storage-domain": ">=0.3.0-alpha.1",
+    "@deepseek-ai/dsh-tools": ">=0.3.0-alpha.1",
+    "@deepseek-ai/node-addon-system": "*",
+    "@deepseek-ai/schemastery": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-client-ui-primitives": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-compaction-basic": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-home-paths": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session-store": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session-persistence-jsonl": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-storage-domain": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/node-addon-system": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  }
+}
