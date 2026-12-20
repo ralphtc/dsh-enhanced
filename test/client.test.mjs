@@ -1,5 +1,3 @@
-// Current client regressions: restart lifecycle and standalone rows, plus
-// read-only historical image/attachment rendering. No legacy upload pipeline.
 import { readFileSync } from "node:fs";
 
 let failures = 0;

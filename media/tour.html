@@ -69,23 +69,25 @@ h1{margin:8px 0}figure{margin:0}nav button{padding:7px 9px}footer{gap:15px}
 </main>
 <script>
 const chapters = [
-  ["Verification", [
-    ["criteria", "Pin a requirement", "Use /criteria set to specify the header the CSV export must include.", "The Work composer names the Project and Hours columns."],
-    ["check", "Run the test", "The first row contains data. The test expected the column names first.", "The agent explains why the CSV test failed."],
-    ["failure", "Inspect the failure", "Link the check to C1. Expand the row to see which test exited with an error.", "The Verification tab shows check 25 failed with exit 1."],
-    ["edit", "Fix the export", "The agent edits one line and reruns the test. Review the file change in Chat.", "The export.mjs edit card shows one added and one removed line."],
-    ["verified", "Confirm the fix", "Use the exact paths from /artifacts. Link the fresh result to C1 and review its scope.", "Check 96 passed with no later tracked edits in scope."]
-  ]],
   ["Chat and recovery", [
     ["chat", "Ask in Chat", "Use read-only Chat for a question. Switch to Work for project edits.", "The Chat badge shows read-only access."],
     ["chat-actions", "Manage a chat", "Open the actions menu beside a chat to pin, rename, fork, archive or delete it.", "The open chat menu includes Delete chat."],
     ["recycle-bin", "Recover a session", "Open Settings and select Recycle Bin. Check the deadline before choosing Recover.", "A deleted chat can be recovered for 14 days."]
   ]],
   ["Settings", [
+    ["features", "Choose your interface", "Open General and expand Enhanced features. Choose how to organize conversations, display media and resume interrupted replies.", "Chat, navigation and playback switches in DSH Web."],
+    ["tools", "Choose agent tools", "Scroll down to turn individual tools on or off. Recall still requires /recall on in each session.", "Context controls, reminders and five agent tool switches."],
     ["verification-settings", "Choose what to track", "Expand Tasks and verification in General to control evidence, reviews and reminders.", "The task controls include verification and activity protection."],
     ["image-settings", "Budget images", "Choose how many captures stay in context and the size of comparison tiles.", "The image settings show the current budget and reuse options."],
     ["compaction", "Check the preset", "Smart Compaction needs an Enhanced preset. The status here shows that none is loaded.", "A fresh profile has no active Enhanced engine or profile ceiling."],
     ["host-controls", "Manage the host", "Restart and shutdown affect every connected session. Review running work first.", "DSH controls offers separate restart and shutdown actions."]
+  ]],
+  ["Verification", [
+    ["criteria", "Pin a requirement", "Use /criteria set to specify the header the CSV export must include.", "The Work composer names the Project and Hours columns."],
+    ["check", "Run the test", "The first row contains data. The test expected the column names first.", "The agent explains why the CSV test failed."],
+    ["failure", "Inspect the failure", "Link the check to C1. Expand the row to see which test exited with an error.", "The Verification tab shows check 25 failed with exit 1."],
+    ["edit", "Fix the export", "The agent edits one line and reruns the test. Review the file change in Chat.", "The export.mjs edit card shows one added and one removed line."],
+    ["verified", "Confirm the fix", "Use the exact paths from /artifacts. Link the fresh result to C1 and review its scope.", "Check 96 passed with no later tracked edits in scope."]
   ]],
   ["Check details", [
     ["unknown", "Check the paths", "A test can exit successfully with unknown coverage. Inspect /artifacts and match the paths exactly.", "The scope has missing or unobserved paths."],

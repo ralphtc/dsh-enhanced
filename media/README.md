@@ -72,6 +72,14 @@ The chat’s **…** menu includes pin, rename, fork, archive, copy session ID a
 
 ## Settings
 
+Open **Settings → General → Enhanced features** to customize this Web profile. For example, you can use the standard workspace list, keep Continue available for interrupted replies and play audio inline while leaving video as file cards.
+
+![Chat, navigation and media switches in Enhanced features](screens/features.png)
+
+Scroll down to adjust context recovery, reminders and the five agent tools. Turning off a tool removes it from future requests. Enabling recall still requires `/recall on` in each session. [Review the defaults and dependencies](../docs/SETTINGS.md#enhanced-features).
+
+![Context recovery, answered-message reminders and individual tool switches](screens/tools.png)
+
 Expand **Tasks and verification** in **Settings → General** to choose which evidence to keep and when to review progress.
 
 ![Controls for task progress, evidence and repeated actions](screens/verification-settings.png)

@@ -211,7 +211,7 @@ try {
 	// 3. A further edit that leaves the same error: no repeat.
 	results = await turn(agent, [{ name: "edit", arguments: { file_path: file("app.js"), old_string: "export function add", new_string: "export function sum" } }]);
 	assert(!results[0].text.includes(NOTE), "an error the file already had is not repeated");
-	// 4. The fix: nothing.
+	// 4. Fixing the error clears the diagnostic.
 	results = await turn(agent, [{ name: "edit", arguments: { file_path: file("app.js"), old_string: "  return a + b;\n", new_string: "  return a + b;\n}\n" } }]);
 	assert(!results[0].text.includes(NOTE));
 	console.log("PASS pre-existing errors are not repeated, and fixes report nothing");
