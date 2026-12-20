@@ -1,0 +1,25 @@
+name: Bug report
+description: Report unexpected behavior in DSH Enhanced
+body:
+  - type: markdown
+    attributes:
+      value: "For security concerns, follow SECURITY.md. Use sample data and omit private paths, credentials, session links, personal conversations and raw logs."
+  - type: input
+    id: versions
+    attributes:
+      label: Enhanced, DSH Web, Node.js, operating system and browser versions
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include Chat or Work mode, the relevant settings and a small example. For verification issues, include the check command and any declared file scope.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect, and what happened instead?
+    validations:
+      required: true
