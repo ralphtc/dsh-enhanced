@@ -1119,15 +1119,18 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
   const originalFetch = globalThis.fetch;
   const originalQueryAll = document.querySelectorAll;
   document.querySelectorAll = () => []; // No native account menu is open in this fixture.
+  let features = { chatSidebar:true, workspaceRecency:true, inlineAudio:true, inlineVideo:true, read_pdf:true, answeredNote:"profile" };
   let hidden = false, reject = false, available = true, quality = { tasks:true, evidence:true, reminders:true, restore:true };
   globalThis.fetch = async (url, options) => {
     requests.push({ url, options });
     if (options.method === "POST" && reject) return { ok: false, json: async () => ({ ok: false, error: "fixture preference refused" }) };
     if (options.method === "POST") {
-      hidden = JSON.parse(options.body).hideDeepseekLogin;
+      const patch = JSON.parse(options.body);
+      hidden = patch.hideDeepseekLogin ?? hidden;
+      features = { ...features, ...patch.features };
       quality = JSON.parse(options.body).quality ?? quality;
     }
-    return { ok: true, json: async () => ({ ok: true, settings: { available, hideDeepseekLogin: hidden, quality } }) };
+    return { ok: true, json: async () => ({ ok: true, settings: { available, hideDeepseekLogin: hidden, quality, features } }) };
   };
   try {
     mod.apply({ ...mockCtx, inject: (deps, fn) => { if (deps.join() === "locale") fn(scope); } });
@@ -1162,6 +1165,24 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     advancedHeader().props.onClick(); panel.render();
     check("Task quality: tuning reopens with saved edits", !control("retryReads").props.checked);
     panel.dispose();
+    const [, Features] = rows.find(([spec]) => spec.id === "dsh-enhanced.features");
+    const options = mount(Features, { t: key => dictionaries.get("dsh-enhanced-ui")[key] });
+    const disclosure = findEl(options.tree, el => el.props?.onToggle || el.props?.className === "dshe-settings-disclosure");
+    (disclosure.props.onToggle || disclosure.props.onClick)();
+    options.render();
+    const feature = key => findEl(options.tree, el => el.type === "switch" && el.props.label === dictionaries.get("dsh-enhanced-ui")[key]);
+    await feature("chatSidebar").props.onChange(false); options.render();
+    check("Features: only the selected preference is sent", requests.at(-1).options.body === '{"features":{"chatSidebar":false}}');
+    check("Features: native sidebar disables recency without losing it", feature("workspaceRecency").props.disabled && features.workspaceRecency);
+    await feature("inlineVideo").props.onChange(false); options.render();
+    const media = registrations.find(([spec]) => spec.id === "dsh-enhanced.presented-media")[1];
+    const renderMedia = path => media({sessionId:"s-1",turn:{data:new Map([["deliverables",{presented:[{path,seq:1,index:0}]}]])}});
+    check("Features: disabled video leaves file presentation to DSH", !feature("inlineVideo").props.checked && feature("inlineAudio").props.checked && !renderMedia("demo.mp4") && renderMedia("demo.wav")?.kids.length === 1);
+    reject = true;
+    await feature("read_pdf").props.onChange(false); options.render();
+    check("Features: rejected update keeps the preceding switch and reports the issue", feature("read_pdf").props.checked && textOf(options.tree).includes("fixture preference refused"));
+    reject = false;
+    options.dispose();
     await toggle().props.onChange(true); page.render();
     check("UI preference: successful save updates the toggle without Saved confirmation", hidden && toggle().props.checked && !textOf(page.tree).includes("Saved.") && !findEl(page.tree, el => el.props?.role === "status"), { hidden, checked: toggle().props.checked, text: textOf(page.tree) });
     check("UI preference: only an accepted save updates the cosmetic visibility cache", window.localStorage.getItem("dsh-enhanced.hide-deepseek-login") === "1");

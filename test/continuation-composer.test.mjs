@@ -14,6 +14,7 @@ const { document, window } = parseHTML("<html><head></head><body></body></html>"
 let current, plugin, supports = true, requests = [], fail = false, pendingRequest;
 const Fragment = Symbol("Fragment");
 const React = {
+	useSyncExternalStore: (_, read) => read(),
 	Fragment, createElement: (type, props, ...children) => ({ type, props: props ?? {}, children: children.flat() }),
 	useState(initial) { const instance = current, index = instance.index++; if (!(index in instance.hooks)) instance.hooks[index] = typeof initial === "function" ? initial() : initial; return [instance.hooks[index], value => { const next = typeof value === "function" ? value(instance.hooks[index]) : value; if (!Object.is(next, instance.hooks[index])) { instance.hooks[index] = next; instance.dirty = true; } }]; },
 	useRef(initial) { const instance = current, index = instance.index++; return instance.hooks[index] ??= { current: initial }; },

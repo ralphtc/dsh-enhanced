@@ -13,7 +13,12 @@ try{
  for(const[index,expected]of [[0,false],[1,true]]){
   const ctx=new Context(),fibers=[];
   try{for(const[plugin,config]of [[Storage],[StorageJson,{root:path.join(root,'storage')}],[StorageDomain,{backend:'json'}],[uiPreferencesPlugin]]){const fiber=ctx.plugin(plugin,config);fibers.push(fiber);await fiber.await();}assert.equal(uiPreferenceSnapshot().hideDeepseekLogin,expected);if(!index) {
-   const {quality,images}=uiPreferenceSnapshot();
+   const {quality,images,features}=uiPreferenceSnapshot();
+   assert.equal(features.answeredNote,"profile");
+   assert.ok(Object.entries(features).every(([k,v])=>k==="answeredNote" || v===true));
+   await Promise.all([saveUiPreferences({features:{chatSidebar:false}}),saveUiPreferences({features:{read_pdf:false,answeredNote:"facts"}})]);
+   for (const value of [{features:{}},{features:{read_pdf:1}},{features:{unknown:true}},{features:{answeredNote:"yes"}},{features:{read_pdf:false},hideDeepseekLogin:false}])
+    await assert.rejects(saveUiPreferences(value),error=>error.status===400);
    assert.equal(images.batchReuse,false);assert.equal(images.cachePreview,false);
    await saveUiPreferences({hideDeepseekLogin:false,images:{...images,cachePreview:true,batchReuse:true}});
    await assert.rejects(saveUiPreferences({hideDeepseekLogin:true,quality:{...quality,customChecks:"invalid;tool"}}),error=>error.status===400);
@@ -21,6 +26,11 @@ try{
   } else {
    assert.equal(uiPreferenceSnapshot().images.batchReuse,true);assert.equal(uiPreferenceSnapshot().images.cachePreview,true);
    const saved=uiPreferenceSnapshot().quality;
+   const f=uiPreferenceSnapshot().features;
+   assert.equal(f.answeredNote,"facts");
+   assert.equal(f.read_pdf,false);
+   assert.equal(f.chatSidebar,false);
+   assert.equal(f.inlineImages,true);
    assert.equal(saved.sensitivity,"patient");assert.equal(saved.idleSeconds,10);assert.equal(saved.repeatFailures,false);
    assert.equal(saved.customChecks,"validator,api.verify");
    for(const key of ["keepLinked","verificationView","adaptiveOutput","outputRecovery","coverage","retryReads","integrity","artifacts","differential","readChanges"]) assert.equal(saved[key],false);

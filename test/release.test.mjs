@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { imagePreferences, qualityPreferences } from "../lib/ui-preferences.js";
+import { featurePreferences, imagePreferences, qualityPreferences } from "../lib/ui-preferences.js";
 import { continuationSettings } from "../lib/continuation.js";
 import { SMART_DEFAULTS } from "../lib/compaction.js";
 import { residencyOptions } from "../lib/model-residency.js";
@@ -11,7 +11,7 @@ const manifest = JSON.parse(text("package.json"));
 
 test("documentation covers settings, registered commands and tools", () => {
   const settings = text("docs/SETTINGS.md");
-  for (const obj of [qualityPreferences(), imagePreferences(), SMART_DEFAULTS, residencyOptions(), continuationSettings()]) {
+  for (const obj of [featurePreferences(), qualityPreferences(), imagePreferences(), SMART_DEFAULTS, residencyOptions(), continuationSettings()]) {
     for (const key of Object.keys(obj)) {
       if (key !== "available") assert.ok(settings.includes(key), "Undocumented preference " + key);
     }

@@ -15,6 +15,43 @@ These preferences use DSH storage and apply to the host profile. Chat list filte
 | Smart compaction (`enabled`) | On for configured engines | Use adaptive scheduling in [participating presets](INSTALL.md#smart-compaction). Turning it off restores stock scheduling |
 | Compaction ceiling (`ceilingPercent`) | Profile value | Set a whole percent up to 95. The lower bound starts at 50 and reflects loaded profile thresholds. Each policy keeps its own minimum. Reset to follow profile values |
 
+### Enhanced features
+
+Open **Settings → General → Enhanced features**. These switches start on to preserve existing behavior. **Reminders for messages already answered** follows your profile, which defaults to off. Other settings, such as automatic continuation and result recall consent, keep their own defaults.
+
+Changes apply to the current Web profile. Other open tabs refresh their preferences when they become visible. A change affects future requests and leaves work already in progress, stored conversations and prior tool results intact.
+
+| Chat and navigation | What changes when you turn it off |
+| --- | --- |
+| Offer Chat on new Work conversations (`chatSwitcher`) | Hide the shortcut into Chat. A Chat draft can still switch back to Work. Existing Chat permissions and the mode badge remain active |
+| Separate Chats and Workspaces (`chatSidebar`) | Use DSH’s workspace list. The Chat folder and its conversations stay on disk |
+| Workspace sorting (`workspaceRecency`) | Leave workspace ordering to DSH. This option applies to the enhanced sidebar |
+| Show Continue (`manualContinue`) | Keep the standard composer button. Automatic continuation has a separate setting |
+| Narrow question cards (`questionLayout`) | Use the standard question layout |
+| Phone session count (`phonePanel`) | Use the standard session panel animation |
+| Touch Stop (`touchStop`) | Use DSH’s normal focus behavior when tapping Stop |
+
+| Files, media and context | What changes when you turn it off |
+| --- | --- |
+| Presented images (`inlineImages`) | Skip extra previews for presented files. Images embedded in Markdown still render |
+| Audio and video (`inlineAudio`, `inlineVideo`) | Use the original file cards for each disabled format |
+| Side panel (`mediaPanel`) | Stop offering the Enhanced player when opening media |
+| Image reply guidance (`imageGuidance`) | Omit the instruction to embed requested images in the final reply |
+| Earlier messages (`restoreMessages`) | Skip the extra copy of user messages after compaction. Task notes have separate controls |
+| Image retries (`imageRecovery`) | Skip recovery for rejected images in model requests and compaction. Routine image budgeting is independent |
+| Syntax checks (`editChecks`) | Skip automatic parsing after edits. A profile that disables checks takes precedence |
+| Answered messages (`answeredNote`) | Choose **Use profile**, **Off**, **Facts only** or **Full reminder**. Facts identifies a reply already given. Full also advises against repeating it |
+
+| Agent tools | What the switch controls |
+| --- | --- |
+| Read text from PDFs (`read_pdf`) | Page-based extraction of existing text |
+| Compare images (`inspect_images`) | Image comparisons and crops |
+| Check ZIP contents (`verify_package`) | Explicit ZIP tests. Delivery checks and archive review must also be enabled. The separate archive guard keeps its own setting |
+| Recall tool results (`recall_result`) | Availability of result recall. Each session still requires `/recall on`. Turning the tool off pauses recall while preserving existing grants. Use `/recall off` to revoke a grant even while the tool is off |
+| Offer a DSH restart (`restart_dsh`) | New restart offers from the agent. Existing cards and manual controls still require confirmation |
+
+These preferences do not override host permissions or change Recycle Bin retention. Feature overrides use a separate storage domain so earlier versions can still read their original preferences.
+
 ### Image context
 
 | Preference | Default | What it does |
@@ -66,9 +103,9 @@ Expand **Advanced settings** for detailed controls. Disabling a parent feature c
 
 Separate **Recycle Bin** and **DSH controls** sections contain actions. The retention period is fixed at 14 days. A user can also dismiss an individual restart offer in the conversation.
 
-## Profile-only options
+## Profile configuration
 
-The bundle inserts one plugin row. To change its options, merge an override by ID into the active profile’s `cordis.patch.yml`. Preserve any existing fields. Restart DSH after editing.
+Set the defaults for syntax checks and answered messages here. Engine and residency options stay in the profile. The bundle inserts one plugin row. To change its options, merge an override by ID into the active profile’s `cordis.patch.yml`. Preserve any existing fields. Restart DSH after editing.
 
 ```yaml
 - id: dsh-enhanced

@@ -35,6 +35,7 @@ import WorkingDirectory from "@deepseek-ai/dsh-working-directory";
 import * as ToolFs from "@deepseek-ai/dsh-tool-fs";
 import { PiAiAdapter } from "@deepseek-ai/dsh-llm-pi-ai";
 import { createProvider } from "@earendil-works/pi-ai/models";
+import { bindUiPreferences, saveUiPreferences } from "../lib/ui-preferences.js";
 import { registerEditChecks } from "../lib/edit-checks.js";
 
 const NOTE = "Syntax check after this change (parse only; nothing was run):";
@@ -102,6 +103,22 @@ try {
 	await mount(Pruner, {});
 
 	registerRecall(ctx,appendPluginRecord);
+	let features = { recall_result: false };
+	const unbind = bindUiPreferences({
+		read: () => ({}), readFeatures: () => features, writeFeatures: next => { features = next; }
+	});
+	try {
+		assert.equal(ctx.tools.get("recall_result"), undefined);
+		assert.ok(ctx.tools.get("verify_package"));
+		for (const on of [false, true, false, true]) {
+			await saveUiPreferences({ features: { recall_result: on, verify_package: on, editChecks: on } });
+			assert.equal(!!ctx.tools.get("recall_result"), on);
+			assert.equal(!!ctx.tools.get("verify_package"), on);
+			assert.equal(status().enabled, on);
+			assert.ok(ctx.tools.get("write"));
+		}
+		console.log("PASS profile switches remove and restore tools in the native registry");
+	} finally { unbind(); }
 	let builds=0, failCheck=false;
 	ctx.tools.register(defineTool({ name: "bash", description: "Synthetic typed check", parameters: { command: { type: "string", required: true } },
 		output: { schema: { type: "object", additionalProperties: false, properties: {

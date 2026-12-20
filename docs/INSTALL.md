@@ -10,7 +10,7 @@ Install on a trusted [DSH Web host](../README.md#compatibility). The plugin uses
 2. Use **Plugins → Add plugin** with the host-side archive path, or use the following command. Choose one method.
 
    ```sh
-   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.4.tgz" --offline --ignore-scripts
+   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.5.tgz" --offline --ignore-scripts
    ```
 
 3. Run `dsh web --dump-config` locally. Expect a single `id: dsh-enhanced` row. Avoid sharing complete configuration dumps.

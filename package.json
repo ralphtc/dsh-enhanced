@@ -1,6 +1,6 @@
 {
   "name": "dsh-enhanced",
-  "version": "3.24.0-rc.4",
+  "version": "3.24.0-rc.5",
   "description": "Chat and project workspaces, conversation recovery, file checks and optional smart compaction for DeepSeek Harness Web.",
   "type": "module",
   "main": "lib/index.js",

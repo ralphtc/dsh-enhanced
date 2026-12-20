@@ -64,6 +64,7 @@ const loader = { load: spec => {
     if (name === 'react-dom') return {};
     assert.equal(name, 'react'); return {
       createElement: (type, props, ...children) => ({ type, props, children }),
+      useSyncExternalStore: (_, read) => read(),
       useState: value => [value, () => {}],
     };
   });

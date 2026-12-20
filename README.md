@@ -2,7 +2,7 @@
 
 DSH Enhanced brings everyday improvements to **DeepSeek Harness Web**, from organizing chats and project work to reading documents, recovering conversations and managing long sessions.
 
-**Release candidate 3.24.0-rc.4** · [Feature guide](docs/FEATURES.md) · [Settings](docs/SETTINGS.md) · [Installation and upgrades](docs/INSTALL.md) · [Data and permissions](docs/PRIVACY.md)
+**Release candidate 3.24.0-rc.5** · [Feature guide](docs/FEATURES.md) · [Settings](docs/SETTINGS.md) · [Installation and upgrades](docs/INSTALL.md) · [Data and permissions](docs/PRIVACY.md)
 
 ## What you can do
 
@@ -24,7 +24,7 @@ DSH Enhanced brings everyday improvements to **DeepSeek Harness Web**, from orga
 1. Back up the Web profile. Keep the installation archive in a stable folder on the DSH host.
 2. Select the archive in **Plugins → Add plugin**, or run this command on the host.
    ```sh
-   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.4.tgz" --offline --ignore-scripts
+   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.5.tgz" --offline --ignore-scripts
    ```
 3. When active work finishes, restart DSH Web and refresh the page. Open a new conversation and choose **Chat** or **Work**.
 
@@ -32,7 +32,9 @@ Chat applies read-only permissions to commands and file edits. Tools with their 
 
 ## Make it yours
 
-Open **Settings → General** to adjust continuation, screenshot history, task reminders and checks. Use **Settings → Recycle Bin** to restore a conversation and **Settings → DSH controls** for server actions.
+Open **Settings → General → [Enhanced features](docs/SETTINGS.md#enhanced-features)** to choose Chat shortcuts, sidebar behavior, media players, context helpers and agent tools.
+
+In **Settings → General**, adjust continuation, screenshot history, task reminders and checks. Use **Settings → Recycle Bin** to restore a conversation and **Settings → DSH controls** for server actions.
 
 Fresh installs keep the host’s presets. [Smart Compaction](docs/INSTALL.md#smart-compaction) needs a participating preset. Automatic continuation, result recall and optional llama-swap management start off. If an older version supplied custom presets, read the [upgrade guide](docs/INSTALL.md#upgrade-and-remove) first.
 
