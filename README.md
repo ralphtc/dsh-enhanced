@@ -2,7 +2,7 @@
 
 DSH Enhanced brings everyday improvements to **DeepSeek Harness Web**, from organizing chats and project work to reading documents, recovering conversations and managing long sessions.
 
-**Release candidate 3.24.0-rc.5** · [Feature guide](docs/FEATURES.md) · [Settings](docs/SETTINGS.md) · [Installation and upgrades](docs/INSTALL.md) · [Data and permissions](docs/PRIVACY.md)
+**Release candidate 3.24.0-rc.6** · [Feature guide](docs/FEATURES.md) · [Settings](docs/SETTINGS.md) · [Installation and upgrades](docs/INSTALL.md) · [Data and permissions](docs/PRIVACY.md)
 
 ## What you can do
 
@@ -21,12 +21,12 @@ DSH Enhanced brings everyday improvements to **DeepSeek Harness Web**, from orga
 
 ## Get started
 
-[Download the RC.5 plugin archive](https://github.com/ralphtchua/dsh-enhanced/releases/download/v3.24.0-rc.5/dsh-enhanced-3.24.0-rc.5.tgz) · [Release notes and checksums](https://github.com/ralphtchua/dsh-enhanced/releases/tag/v3.24.0-rc.5)
+[Download the RC.6 plugin archive](https://github.com/ralphtchua/dsh-enhanced/releases/download/v3.24.0-rc.6/dsh-enhanced-3.24.0-rc.6.tgz) · [Release notes and checksums](https://github.com/ralphtchua/dsh-enhanced/releases/tag/v3.24.0-rc.6)
 
 1. Back up the Web profile. Keep the installation archive in a stable folder on the DSH host.
 2. Select the archive in **Plugins → Add plugin**, or run this command on the host.
    ```sh
-   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.5.tgz" --offline --ignore-scripts
+   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.6.tgz" --offline --ignore-scripts
    ```
 3. When active work finishes, restart DSH Web and refresh the page. Open a new conversation and choose **Chat** or **Work**.
 

@@ -81,3 +81,27 @@ console.log("PASS the note goes in through the pre-step seam once, after the ste
 	assert.equal(registered, 0, "off (also by default): no pre-step listener at all");
 	console.log("PASS answeredNote is off by default, and chooses the full note or facts only when asked");
 }
+
+// A live preference can turn reminders off without unregistering the listener.
+{
+	let mode;
+	let run;
+	registerAnsweredMessages({ inject: (_, fn) => fn({ on: (_, h) => { run = h; } }) }, () => mode);
+	const payload = { agent: { session: answered }, messages: existing, step: 4 };
+	const enter = { kind: "enter", messages: [...existing, extra] };
+	const reject = { kind: "reject" };
+	for (mode of [undefined, false, "off", "facts", "full", true, "off"]) {
+		let calls = 0;
+		const result = await run(payload, async () => { calls++; return enter; });
+		assert.equal(calls, 1);
+		assert.equal(await run(payload, async () => reject), reject);
+		if (mode === undefined || mode === false || mode === "off") {
+			assert.equal(result, enter, "disabled reminders must preserve the entire step decision");
+		} else {
+			assert.equal(result.kind, "enter");
+			assert.deepEqual(result.messages.map(m => m.source.kind), ["user", ANSWERED_SOURCE, "runtime-context"]);
+			assert.equal(enter.messages.length, 2);
+		}
+	}
+	console.log("PASS changing reminder modes preserves accepted and rejected step decisions");
+}

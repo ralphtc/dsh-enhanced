@@ -35,7 +35,8 @@ import WorkingDirectory from "@deepseek-ai/dsh-working-directory";
 import * as ToolFs from "@deepseek-ai/dsh-tool-fs";
 import { PiAiAdapter } from "@deepseek-ai/dsh-llm-pi-ai";
 import { createProvider } from "@earendil-works/pi-ai/models";
-import { bindUiPreferences, saveUiPreferences } from "../lib/ui-preferences.js";
+import { registerAnsweredMessages } from "../lib/answered-messages.js";
+import { bindUiPreferences, saveUiPreferences, featurePreferences } from "../lib/ui-preferences.js";
 import { registerEditChecks } from "../lib/edit-checks.js";
 
 const NOTE = "Syntax check after this change (parse only; nothing was run):";
@@ -91,6 +92,7 @@ try {
 		await mount(await import("@deepseek-ai/dsh-fs-observation-policy"));
 		await mount(await import("@deepseek-ai/dsh-repeat-tool-reminder"),{thresholds:[3,5,8],include:[],exclude:[],restartCountAfter:[],argumentsPreviewChars:500});
 	}
+	registerAnsweredMessages(ctx, () => featurePreferences().answeredNote);
 	registerProgress(ctx);
 	registerDeliverables(ctx);
 	await mount(await import("@deepseek-ai/dsh-tool-present"),{maxFiles:4});
@@ -146,6 +148,22 @@ try {
 			return {exitCode: 0};
 		} }));
 	await mount(Loop);
+	const probe = await ctx.agents.create({ sessionId: "reminder-probe", agentOptions: { ...target, maxTokens: 32768 } });
+	handles.push(probe);
+	const releasePrefs = bindUiPreferences({
+		read: () => ({}), readFeatures: () => features, writeFeatures: next => { features = next; }
+	});
+	try {
+		for (const mode of ["profile", "off", "facts", "full", "off"]) {
+			await saveUiPreferences({ features: { answeredNote: mode } });
+			const count = requests.length;
+			await turn(probe.agent, []);
+			const last = events(probe.agent.session).filter(e => e.type === "turn/end").at(-1);
+			assert.equal(requests.length, count + 1, JSON.stringify(last?.data.reason));
+			assert.ok(events(probe.agent.session).some(e => e.type === "assistant/message"));
+		}
+		console.log("PASS native DSH turns reach the provider across reminder mode changes");
+	} finally { releasePrefs(); }
 	const handle = await ctx.agents.create({ sessionId: "edit-checks", agentOptions: { ...target, maxTokens: 32768 } });
 	handles.push(handle);
 	const agent = handle.agent;
