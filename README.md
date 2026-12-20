@@ -1,49 +1,50 @@
 # DSH Enhanced
 
-Keep everyday chats separate from project work in **DeepSeek Harness Web**. Pin requirements, inspect failed checks and see when a file change makes an earlier result outdated.
+DSH Enhanced brings everyday improvements to **DeepSeek Harness Web**, from organizing chats and project work to reading documents, recovering conversations and managing long sessions.
 
-**Release candidate 3.24.0-rc.4** · [Features and commands](docs/FEATURES.md) · [Settings](docs/SETTINGS.md) · [Installation and upgrades](docs/INSTALL.md) · [Data and permissions](docs/PRIVACY.md)
+**Release candidate 3.24.0-rc.4** · [Feature guide](docs/FEATURES.md) · [Settings](docs/SETTINGS.md) · [Installation and upgrades](docs/INSTALL.md) · [Data and permissions](docs/PRIVACY.md)
 
-[![DSH Enhanced follows a CSV header requirement from a failing test to a verified fix](media/verification.gif)](media/README.md)
+## What you can do
 
-**[See the walkthrough](media/README.md)** · [Open the full-size result](media/screens/verified.png)
+| Feature | How it works |
+| --- | --- |
+| **Organize conversations** | Use **Chat** for questions and **Work** for projects. Switch with an unsent draft, search past chats, pin favorites and collapse each sidebar section independently. |
+| **Recover work** | Continue an interrupted reply or undo a deletion. On hosts with local JSONL storage, the Recycle Bin keeps deleted conversations for 14 days. |
+| **Manage long sessions** | Restore earlier requests after compaction, limit repeated screenshots and choose when to continue automatically. Enable result recall for a session when you need to revisit earlier tool output. |
+| **Read and preview files** | Ask for specific pages of a text-based PDF, compare screenshots, or play supported audio and video directly in the conversation. |
+| **Review changes** | Catch syntax errors after edits, link requirements to test runs and see when a later edit makes a result stale. Inspect ZIP contents before handing off a project. |
+| **Manage the host** | Check compaction activity and restart or shut down DSH with confirmation and an active-work check. |
 
-The demo uses scripted replies in DSH Web to edit a sample project and run its tests. For the offline tour, open `media/tour.html` in the extracted source ZIP.
+| [Chat and Work](media/README.md#chat-and-recovery) | [Recover a conversation](media/screens/recycle-bin.png) |
+| --- | --- |
+| [![Chat mode in DSH Web](media/screens/chat.png)](media/screens/chat.png) | [![Recycle Bin with a recovery deadline](media/screens/recycle-bin.png)](media/screens/recycle-bin.png) |
 
-[Build the plugin archive from source](docs/INSTALL.md#build-and-test) with `npm ci --ignore-scripts` and `npm run pack:release`. The archive appears in `dist/`.
+## Get started
 
-## Try it
-
-1. Install the plugin archive on the DSH host. Keep the archive at a stable location.
+1. Back up the Web profile. Keep the installation archive in a stable folder on the DSH host.
+2. Select the archive in **Plugins → Add plugin**, or run this command on the host.
    ```sh
    dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.4.tgz" --offline --ignore-scripts
    ```
-2. Once work is idle, restart DSH Web and refresh the page.
-3. Choose **Chat** for questions or **Work** to open a project. In Work, try the commands below, one message at a time.
+3. When active work finishes, restart DSH Web and refresh the page. Open a new conversation and choose **Chat** or **Work**.
 
-```text
-/criteria set The export includes a CSV with a header row.
-/criteria add The export opens correctly in a spreadsheet.
-/verify deliverables
-/verify status
-```
+Chat applies read-only permissions to commands and file edits. Tools with their own storage or external actions can still make changes. [Review the permission boundaries](docs/PRIVACY.md#boundaries-worth-knowing).
 
-The first two commands pin requirements. The third asks the agent to examine the output. The last displays recorded evidence. Open **Verification** and check what each result covers before accepting the file.
+## Make it yours
 
-## What you get
+Open **Settings → General** to adjust continuation, screenshot history, task reminders and checks. Use **Settings → Recycle Bin** to restore a conversation and **Settings → DSH controls** for server actions.
 
-| Area | What changes |
-| --- | --- |
-| Conversations | Separate Chats and Workspaces, draft handoff, search, pins, archive filters, undo and a 14-day Recycle Bin |
-| Long tasks | Restore user messages after compaction, continue interrupted replies, detect repeated work and recover selected tool output |
-| Verification | Track edits, link checks to individual criteria, identify stale evidence and inspect ZIP contents without extracting files |
-| Documents and media | Read PDFs by page, compare screenshots, limit repeated images and play presented audio and video inline |
-| Host controls | Confirm restarts and shutdowns, protect active work and inspect compaction activity |
+Fresh installs keep the host’s presets. [Smart Compaction](docs/INSTALL.md#smart-compaction) needs a participating preset. Automatic continuation, result recall and optional llama-swap management start off. If an older version supplied custom presets, read the [upgrade guide](docs/INSTALL.md#upgrade-and-remove) first.
 
-**Before upgrading** · Earlier builds could override four complete presets. A new installation leaves stock presets alone. Smart Compaction now needs [explicit activation](docs/INSTALL.md#smart-compaction). Automatic continuation, result recall and llama-swap management also start off. Review [what the plugin records](docs/PRIVACY.md) before sharing a host.
+## See it in action
+[Explore the visual guide](media/README.md) for Chat, recovery and settings. For the offline tour, extract the source ZIP and open `media/tour.html`.
+
+[![DSH Web follows a missing CSV header from a failing test to a verified fix](media/verification.gif)](media/README.md#follow-one-requirement-from-failure-to-a-passing-check)
+
+The demo uses scripted replies in DSH Web. The agent runs a real Node test, fixes the CSV export and checks the result. [Inspect the final check](media/screens/verified.png).
 
 ## Compatibility
 
-Tested on DSH Web 0.3.0-rc.4 with Node.js 24.24.0 on Linux x64. No companion plugin, dedicated GPU or specific model is required. See [installation requirements](docs/INSTALL.md#install-a-bundle) for optional features. Desktop and other platforms remain unverified.
+Tested on DSH Web 0.3.0-rc.2 through 0.3.0-rc.4 with Node.js 24.24.0 on Linux x64. No companion plugin, dedicated GPU or specific model is required. Desktop and other platforms remain unverified.
 
-[MIT license](LICENSE) · [Third-party notices](docs/NOTICES.md)
+[Build and test from source](docs/INSTALL.md#build-and-test) · [Optional dependencies](docs/INSTALL.md#install-a-bundle) · [MIT license](LICENSE) · [Third-party notices](docs/NOTICES.md)
