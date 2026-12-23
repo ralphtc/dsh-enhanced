@@ -36,8 +36,8 @@ process.env.DSH_HOME = mkdtempSync(join(tmpdir(), "dsh-enhanced-home-")); // Cha
 const mod = await import("../lib/index.js");
 mod.apply(ctx);
 mod.__testing.restartState.guard=async()=>()=>true; // isolated guard tests exercise the real registries
-const expectedRoutes = ["/dsh-enhanced/chat", "/dsh-enhanced/compaction", "/dsh-enhanced/continue", "/dsh-enhanced/process",
-  "/dsh-enhanced/restart", "/dsh-enhanced/restart-status", "/dsh-enhanced/ui-preferences", "/dsh-enhanced/verification", "/show-image"];
+const expectedRoutes = ["/dsh-enhanced/chat", "/dsh-enhanced/compaction", "/dsh-enhanced/completion", "/dsh-enhanced/continue", "/dsh-enhanced/process",
+  "/dsh-enhanced/restart", "/dsh-enhanced/restart-status", "/dsh-enhanced/ui-preferences", "/dsh-enhanced/undo", "/dsh-enhanced/verification", "/show-image"];
 check("registered routes: continuation, UI preferences, compaction status, process controls and the historical image route",
   JSON.stringify(registered.map(row => row.path).sort()) === JSON.stringify(expectedRoutes), registered.map(row => row.path));
 // DSH checks the signed browser session before a route handler runs.

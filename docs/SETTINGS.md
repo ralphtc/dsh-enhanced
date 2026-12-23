@@ -50,7 +50,69 @@ Changes apply to the current Web profile. Other open tabs refresh their preferen
 | Recall tool results (`recall_result`) | Availability of result recall. Each session still requires `/recall on`. Turning the tool off pauses recall while preserving existing grants. Use `/recall off` to revoke a grant even while the tool is off |
 | Offer a DSH restart (`restart_dsh`) | New restart offers from the agent. Existing cards and manual controls still require confirmation |
 
-These preferences do not override host permissions or change Recycle Bin retention. Feature overrides use a separate storage domain so earlier versions can still read their original preferences.
+These preferences do not override host permissions. Feature overrides use a separate storage domain so earlier versions can still read their original preferences.
+
+### Agent limits
+
+Open **Settings → Models → Agent limits**. Every model has a switch and, while it is on, a maximum. A model you never change keeps DSH’s behavior.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Switch (`enabled`) | On | Turn off to let this model work alone. The tools that start subagents are hidden from it and any start is refused |
+| Maximum (`max`) | DSH limit | Agents that can run at once in one chat. The main agent counts as one, so a maximum of 3 leaves room for 2 subagents |
+
+DSH’s own limit under **Plugins → Subagent** always applies as well. That page counts subagents only, so its 8 appears here as 9.
+
+The setting of the model that starts a subagent counts, whichever model the subagent uses. At the maximum, a further start is refused with the numbers. Agents of a workflow wait for a free place instead. Lowering a maximum lets running subagents finish. `/review` and other actions you start yourself are not limited by it.
+
+DSH’s delegation instructions already state a limit. Once any model has a setting, a new or compacted chat states the maximum of its own model there instead, with nothing added. After a model switch or a changed setting, the agent gets one line with the new number. Neither gives advice on whether to use subagents. DSH’s own instructions do encourage independent work in parallel.
+
+Turning a model off or on in a chat changes its tool list, so a local model may read that chat again once. Turning it back on also makes DSH repeat its delegation instructions.
+
+### Agent work
+
+Open **Settings → General → Agent work**. Every feature has its own switch, and its options appear while it is on. **Reset to Defaults** covers this card only. Changes apply from the next turn, edit or review.
+
+| When an agent finishes | Default | What it does |
+| --- | --- | --- |
+| Play a sound (`completionSound`) | On | Turn off to stay silent |
+| Sound (`completionTone`) | Chime | **Chime**, **Bell** or **Soft**. **Play** tries out the choice |
+| Volume (`completionVolume`) | Normal | **Quiet**, **Normal** or **Loud** |
+| When to play (`completionWhen`) | Always | Or only while no DSH window of this browser is in front |
+| Only after work that took (`completionAfter`) | Any time | Skip work shorter than 10 or 30 seconds, or 1 or 5 minutes |
+| Also after an error (`completionErrors`) | On | Play the falling version when an agent stops with an error |
+
+| Undo | Default | What it does |
+| --- | --- | --- |
+| Undo the file changes of a turn (`turnUndo`) | On | Turn off to stop saving earlier versions and hide **Undo changes** |
+| Keep earlier versions for (`undoDays`) | 7 days | 1 to 30 days |
+| Storage limit (`undoStorage`) | 2 GB | 1 to 20 GB. The oldest versions go first |
+| Largest file to keep (`undoFileSize`) | 32 MB | 8, 32 or 128 MB. Larger files cannot be undone |
+| Tell the agent (`undoNotice`) | On | Mention undone files with your next message, so the agent reads them again |
+
+**Delete earlier versions** shows the storage in use and removes all of it after a confirmation.
+
+| After edits | Default | What it does |
+| --- | --- | --- |
+| Report new type and lint errors (`projectChecks`) | On | Turn off to stop running the project’s own checkers |
+| Type checkers and compilers (`checkTypes`) | On | `tsc`, `vue-tsc`, Pyright, mypy, `go vet` and `cargo check` |
+| Linters (`checkLint`) | On | ESLint, Biome and Ruff |
+| Report errors (`checkWhen`) | Both | After edits, before the agent finishes, or both |
+| Time limit per check (`checkSeconds`) | 90 seconds | 30 seconds to 5 minutes. A check that runs out of time reports nothing |
+| Errors shown at once (`checkShown`) | 10 | 5 to 50. More use more context |
+| Closest text (`editHints`) | On | Show the closest matching text when an edit fails |
+
+| Review | Default | What it does |
+| --- | --- | --- |
+| Offer `/review` (`reviewCommand`) | On | Turn off to remove the command |
+| Review by default (`reviewTarget`) | Choose automatically | What plain `/review` covers. A target typed after the command wins |
+| Findings to report (`reviewSeverity`) | All | Leave out low, or low and medium, findings |
+| After the review (`reviewAfter`) | Ask which to fix | Or let the chat’s agent check and fix the findings right away |
+| Changes sent with the request (`reviewDiff`) | Normal | How much of the diff the reviewer gets up front. It reads the remaining files itself |
+| Allow read-only commands (`reviewShell`) | On | Give the reviewer a shell in the read-only sandbox, where the host has one |
+| Instructions for every review (`reviewInstructions`) | Empty | Up to 1,000 characters |
+
+These preferences have their own record, so an earlier version can still read the others.
 
 ### Image context
 
@@ -101,7 +163,7 @@ Expand **Advanced settings** for detailed controls. Disabling a parent feature c
 | `deferRestart` | On | Wait up to 20 seconds for quiet. Off declines immediately when busy and protection is on |
 | `idleSeconds` | 5 | Require 2, 5 or 10 quiet seconds for protected controls |
 
-Separate **Recycle Bin** and **DSH controls** sections contain actions. The retention period is fixed at 14 days. A user can also dismiss an individual restart offer in the conversation.
+Separate **Recycle Bin** and **DSH controls** sections contain actions. **Settings → Recycle Bin → Keep deleted chats for** (`retentionDays`) defaults to 14 days and also offers 7, 30 or 90. It applies to chats deleted afterwards. Going back to a version without this setting while a chat has another deadline leaves that version’s Recycle Bin unavailable and the chat preserved. A user can also dismiss an individual restart offer in the conversation.
 
 ## Profile configuration
 

@@ -5,13 +5,13 @@ import {
 	SmartCompactionEngine,
 	adaptiveReservation,
 	compactionThreshold,
-	collectOutputPeak,
 	resolveSmartConfig,
 	compactionRegistry,
 	SMART_DEFAULTS,
 	DECISIONS_CAP
 } from "../lib/compaction.js";
 import { __testing } from "../lib/compaction.js";
+import { collectOutputObservations } from "../lib/compaction-observations.js";
 const { rememberDecision } = __testing;
 
 /* ── fakes ──────────────────────────────────────────────────────────────── */
@@ -130,29 +130,30 @@ assert.equal(compactionThreshold(180000, 0.85, 4096, 30000), 145904);
 assert.equal(compactionThreshold(180000, 0.85, 4096, 0), 153000);
 console.log("ok 3  compactionThreshold matches the stock formula");
 
-/* ── collectOutputPeak ──────────────────────────────────────────────────── */
+/* ── the recent output peak ─────────────────────────────────────────────── */
 
-assert.equal(collectOutputPeak(makeSession({ outputs: [] }), SMART), null); // nothing observed
-assert.equal(collectOutputPeak(makeSession({ outputs: [null] }), SMART), null); // usage absent
-assert.equal(collectOutputPeak(makeSession({ outputs: [1000, 8000, 2000, 5000] }), SMART), 8000); // recent peak
-assert.equal(collectOutputPeak(makeSession({ outputs: [999, 1, 2, 3, 4, 5, 6, 7, 8, 9] }), SMART), 9); // window 8 excludes the OLDEST (999)
-// maxScanEvents bound: samples buried beyond the scan window are invisible.
-assert.equal(collectOutputPeak(makeSession({ outputs: [9000, 5000], tailFiller: 4000 }), SMART), null);
-assert.equal(collectOutputPeak(makeSession({ outputs: [9000, 5000], tailFiller: 300 }), SMART), 9000);
-assert.equal(collectOutputPeak(makeSession({ outputs: [9000, 5000, 2000] }), { ...SMART, maxScanEvents: 4 }), 5000);
-// Missing/partial observations cannot pull stale small samples into the window.
-assert.equal(collectOutputPeak(makeSession({ outputs: [100, null, 200] }), SMART), null);
-assert.equal(collectOutputPeak(makeSession({ outputs: [100, { usage: { outputTokens: 50 }, interrupted: true }, 200] }), SMART), null);
 const route = { provider: "sample-provider", model: "sample-model" };
 const foreign = { message: { source: { provider: "other", model: "other-model" } }, usage: { outputTokens: 20000 } };
-assert.equal(collectOutputPeak(makeSession({ outputs: [foreign, 1200, 1000] }), SMART, route), 1200);
-assert.equal(collectOutputPeak(makeSession({ outputs: [1200, foreign] }), SMART, route), null);
+const peakOf = (options, smart = {}) => collectOutputObservations(makeSession(options), { ...SMART, minSamples: 1, spikeDecaySteps: 0, ...smart }, route, 215000, 30000).peak;
+assert.equal(peakOf({ outputs: [] }), null); // nothing observed
+assert.equal(peakOf({ outputs: [null] }), null); // usage absent
+assert.equal(peakOf({ outputs: [1000, 8000, 2000, 5000] }), 8000); // recent peak
+assert.equal(peakOf({ outputs: [999, 1, 2, 3, 4, 5, 6, 7, 8, 9] }), 9); // window 8 excludes the OLDEST (999)
+// maxScanEvents bound: samples buried beyond the scan window are invisible.
+assert.equal(peakOf({ outputs: [9000, 5000], tailFiller: 4000 }), null);
+assert.equal(peakOf({ outputs: [9000, 5000], tailFiller: 300 }), 9000);
+assert.equal(peakOf({ outputs: [9000, 5000, 2000] }, { maxScanEvents: 4 }), 5000);
+// Missing/partial observations cannot pull stale small samples into the window.
+assert.equal(peakOf({ outputs: [100, null, 200] }), null);
+assert.equal(peakOf({ outputs: [100, { usage: { outputTokens: 50 }, interrupted: true }, 200] }), null);
+assert.equal(peakOf({ outputs: [foreign, 1200, 1000] }), 1200);
+assert.equal(peakOf({ outputs: [1200, foreign] }), null);
 const streamUsage = { stream: [
 	{ type: "chunk", time: 1, chunk: { type: "usage", usage: { inputTokens: 5, outputTokens: 6000, reasoningTokens: 2000 } } },
 	{ type: "chunk", time: 2, chunk: { type: "usage", usage: { inputTokens: 5, outputTokens: 7000, reasoningTokens: 2500 } } }
 ] };
-assert.equal(collectOutputPeak(makeSession({ outputs: [streamUsage] }), SMART, route), 7000, "native compact stream uses its last usage sample without adding reasoning twice");
-console.log("ok 4  collectOutputPeak window and scan bounds");
+assert.equal(peakOf({ outputs: [streamUsage] }), 7000, "native compact stream uses its last usage sample without adding reasoning twice");
+console.log("ok 4  the recent output peak: window and scan bounds");
 
 /* ── the compactIfNeeded gate ───────────────────────────────────────────── */
 

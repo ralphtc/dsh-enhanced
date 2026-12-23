@@ -874,7 +874,7 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
   };
   mod.apply({ ...scope, get: () => undefined,
     inject: (dependencies, fn) => {
-      if (["sessions,locale", "locale", "locale,modelDirectories", "locale,sessions,workspaces,uiWorkspace,conversation,modelDirectories,layout", "documentPreviews"].includes(dependencies.join())) return;
+      if (["sessions,locale", "locale", "uiSession,uiSession.sessionStatus", "locale,modelDirectories", "locale,sessions,workspaces,uiWorkspace,conversation,modelDirectories,layout", "documentPreviews"].includes(dependencies.join())) return;
       check("restart row: optional native dependency", dependencies.join() === "uiConversation");
       fn(scope);
     }
@@ -993,11 +993,11 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     toast.props.actions[0].onClick(); await drain(); modal.render();
     check("recycle bin: undo recovers the chat and closes the toast", toastOf() === null && bodyOf(1).action === "restore" && bodyOf(1).sessionId === "delete-me" && refreshed === 2);
 
-    answer = body => body.stopActivity ? { ok: true } : { ok: false, status: 409, error: "This chat has work in progress", code: "session-active",
+    answer = body => body.stopActivity ? { ok: true } : { ok: false, status: 409, error: "This chat has work in progress", code: "session-active", retentionDays: 30,
       activity: [{ kind: "turn" }, { kind: "job", items: [{ id: "job-1", label: "npm run dev" }, { id: "job-2" }] }, { kind: "subagent", items: [{ id: "a1", label: "Explorer" }] }, { kind: "custom" }] };
     await item.run(); modal.render();
     const dialog = dialogOf();
-    check("recycle bin: work in progress opens the stop dialog", dialog?.props.title === "Stop and move this chat to the Recycle Bin?" && dialog.props.description.includes("“Example chat”") && dialog.props.description.includes("14 days") && toastOf() === null);
+    check("recycle bin: work in progress opens the stop dialog", dialog?.props.title === "Stop and move this chat to the Recycle Bin?" && dialog.props.description.includes("“Example chat”") && dialog.props.description.includes("for 30 days") && dialog.props.description.includes("After 30 days") && toastOf() === null);
     const lines = [];
     for (const el of walk(dialog)) if (el.type === "li") lines.push(textOf(el));
     check("recycle bin: the dialog lists the work that will be stopped, as DSH's archive does", JSON.stringify(lines) === JSON.stringify(["The turn in progress", "2 background jobs: npm run dev, job-2", "1 running subagent: Explorer", "0 other items of work (custom)"]) && findEl(dialog, el => el.type === "ul")?.props["aria-label"] === "Work that will be stopped", lines);
@@ -1022,12 +1022,19 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     toastOf().props.actions[0].onClick(); await drain(); modal.render();
     check("recycle bin: a failed undo says so", toastOf()?.props.text === "Could not recover the chat: expired");
 
-    answer = () => ({ ok: true, items: [{ sessionId: "recover-me", title: "Recover this chat", deletedAt: 1, expiresAt: 2, recoverable: true }] });
+    let keep = 14;
+    answer = body => { if (body?.action === "retention") { if (body.days === 90) return { ok: false, status: 500, error: "disk full" }; keep = body.days; } return { ok: true, retentionDays: keep, retentionChoices: [7, 14, 30, 90], items: [{ sessionId: "recover-me", title: "Recover this chat", deletedAt: 1, expiresAt: 2, recoverable: true }] }; };
     const before = refreshed;
     const page = mount(section[1], { t }); await drain(); page.render();
     check("recycle bin: renders recoverable chats and deadline", textOf(page.tree).includes("Recover this chat") && textOf(page.tree).includes("Recovery deadline"));
     await btnOf(page.tree, /^Recover$/).props.onClick(); page.render();
     check("recycle bin: recovers one selected chat and refreshes list", requests.some(([, options]) => options.body && JSON.parse(options.body).action === "restore" && JSON.parse(options.body).sessionId === "recover-me") && refreshed === before + 1);
+    const menuOf = () => findEl(page.tree, el => Array.isArray(el.props?.items) && el.props.items.some(row => row.label === "90 days"));
+    check("recycle bin: shows how long deleted chats are kept", menuOf()?.props.selectedId === "14" && menuOf().props.items.map(row => row.label).join() === "7 days,14 days,30 days,90 days" && textOf(page.tree).includes("Chats already here keep their deadline"));
+    menuOf().props.onSelect("30"); await drain(); page.render();
+    check("recycle bin: choosing a retention saves it", JSON.stringify(bodyOf(requests.length - 1)) === JSON.stringify({ action: "retention", days: 30 }) && menuOf().props.selectedId === "30");
+    menuOf().props.onSelect("90"); await drain(); page.render();
+    check("recycle bin: a failed save keeps the old choice and says why", menuOf().props.selectedId === "30" && textOf(page.tree).includes("disk full"));
     page.dispose();
   } finally { globalThis.fetch = originalFetch; modal.dispose(); }
 }
@@ -1118,7 +1125,7 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
   const originalQueryAll = document.querySelectorAll;
   document.querySelectorAll = () => []; // No native account menu is open in this fixture.
   let features = { chatSidebar:true, workspaceRecency:true, inlineAudio:true, inlineVideo:true, read_pdf:true, answeredNote:"profile" };
-  let hidden = false, reject = false, available = true, quality = { tasks:true, evidence:true, reminders:true, restore:true };
+  let agentWorkDefaults, hidden = false, reject = false, available = true, quality = { tasks:true, evidence:true, reminders:true, restore:true };
   globalThis.fetch = async (url, options) => {
     requests.push({ url, options });
     if (options.method === "POST" && reject) return { ok: false, json: async () => ({ ok: false, error: "fixture preference refused" }) };
@@ -1128,7 +1135,7 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
       features = { ...features, ...patch.features };
       quality = JSON.parse(options.body).quality ?? quality;
     }
-    return { ok: true, json: async () => ({ ok: true, settings: { available, hideDeepseekLogin: hidden, quality, features } }) };
+    return { ok: true, json: async () => ({ ok: true, settings: { available, hideDeepseekLogin: hidden, quality, features, agentWorkDefaults } }) };
   };
   try {
     mod.apply({ ...mockCtx, inject: (deps, fn) => { if (deps.join() === "locale") fn(scope); } });
@@ -1180,6 +1187,23 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     await feature("read_pdf").props.onChange(false); options.render();
     check("Features: rejected update keeps the preceding switch and reports the issue", feature("read_pdf").props.checked && textOf(options.tree).includes("fixture preference refused"));
     reject = false;
+    const [, Work] = rows.find(([spec]) => spec.id === "dsh-enhanced.agent-work");
+    const older = mount(Work, { t: key => dictionaries.get("dsh-enhanced-ui")[key] });
+    check("Agent work: the card stays away until the host knows its settings", !older.tree); older.dispose();
+    agentWorkDefaults = { completionSound:true, completionTone:"chime", completionVolume:"normal", completionWhen:"always", completionAfter:0, completionErrors:true, turnUndo:true, undoDays:7, undoStorage:2, undoFileSize:32, undoNotice:true, projectChecks:true, checkTypes:true, checkLint:true, checkWhen:"both", checkSeconds:90, checkShown:10, reviewCommand:true, reviewTarget:"auto", reviewSeverity:"low", reviewAfter:"ask", reviewDiff:"normal", reviewShell:true, reviewInstructions:"", editHints:true };
+    features = { ...features, ...agentWorkDefaults };
+    await feature("inlineAudio").props.onChange(true); options.render();
+    const missing = []; const words = dictionaries.get("dsh-enhanced-ui");
+    const card = mount(Work, { t: (key, values) => { if (!(key in words)) missing.push(key); return words[key]; } });
+    const title = findEl(card.tree, el => el.props?.onToggle || el.props?.className === "dshe-settings-disclosure"); (title.props.onToggle || title.props.onClick)(); card.render();
+    const work = key => findEl(card.tree, el => el.type === "switch" && el.props.label === words[key]);
+    check("Agent work: each feature has a switch, and its options show while it is on", ["completionSound", "turnUndo", "projectChecks", "editHints", "reviewCommand"].every(key => work(key)?.props.checked) && work("checkLint") && textOf(card.tree).includes(words.undoDays));
+    await work("projectChecks").props.onChange(false); card.render();
+    check("Agent work: turning a feature off sends that choice alone and hides its options", requests.at(-1).options.body === '{"features":{"projectChecks":false}}' && !work("checkLint") && work("editHints"));
+    await btnOf(card.tree, new RegExp("^" + words.workReset + "$")).props.onClick(); card.render();
+    check("Agent work: reset restores every option", features.projectChecks && !!work("checkLint") && btnOf(card.tree, new RegExp("^" + words.workReset + "$")).props.disabled);
+    check("Agent work: every label has its text", missing.length === 0); if (missing.length) console.log(missing);
+    card.dispose();
     options.dispose();
     await toggle().props.onChange(true); page.render();
     check("UI preference: successful save updates the toggle without Saved confirmation", hidden && toggle().props.checked && !textOf(page.tree).includes("Saved.") && !findEl(page.tree, el => el.props?.role === "status"), { hidden, checked: toggle().props.checked, text: textOf(page.tree) });
@@ -1192,6 +1216,54 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     check("UI preference: an unavailable store cannot briefly reveal the login entry", toggle().props.checked && toggle().props.disabled && window.localStorage.getItem("dsh-enhanced.hide-deepseek-login") === "1");
     page.dispose();
   } finally { for (const dispose of cleanup.reverse()) dispose(); globalThis.fetch = originalFetch; document.querySelectorAll = originalQueryAll; }
+}
+// Subagent limits sit on DSH's Models page, one row per model, and read nothing until opened.
+{
+  const rows = [], dictionaries = new Map(), requests = [], originalFetch = globalThis.fetch;
+  const scope = {
+    effect: fn => fn(), locale: { register: (ns, values) => dictionaries.set(ns, values), bind: ns => key => dictionaries.get(ns).en[key] },
+    slots: { inject: (_name, fn) => fn(), register: (spec, view) => rows.push([spec, view]) }
+  };
+  mod.apply({ ...mockCtx, inject: (dependencies, fn) => { if (dependencies.join() === "locale") fn(scope); } });
+  const [spec, View] = rows.find(([spec]) => spec.id === "dsh-enhanced.subagent-limits"), words = dictionaries.get("dsh-enhanced-subagent-limits"), missing = [];
+  let saved = [{ provider: "gone", model: "old-model", enabled: true, max: 12 }], reject = true;
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options });
+    if (reject) { reject = false; return { ok: false, json: async () => ({ ok: false, error: "fixture limits refused" }) }; }
+    if (options.method === "POST") { const entry = JSON.parse(options.body); saved = [...saved.filter(item => item.model !== entry.model), entry]; }
+    return { ok: true, json: async () => ({ ok: true, hostLimit: 9, saved, providers: [{ id: "local", name: "Local", models: [{ id: "one", name: "One" }, { id: "two", name: "Two" }] }] }) };
+  };
+  try {
+    const t = (key, values = {}) => { if (!(key in words.en)) missing.push(key); return String(words.en[key]).replace(/\{(\w+)\}/g, (_, name) => values[name]); };
+    const card = mount(View, { t });
+    check("agent limits: a closed card on the Models page asks the host nothing", spec.name === "settings.models.footer" && requests.length === 0);
+    const header = findEl(card.tree, el => el.props?.onToggle || el.props?.className === "dshe-settings-disclosure"); (header.props.onToggle || header.props.onClick)();
+    await drain(); card.render();
+    check("agent limits: a failed load says so and can be retried", textOf(card.tree).includes(words.en.loadFailed));
+    await btnOf(card.tree, new RegExp("^" + words.en.retry + "$")).props.onClick(); card.render();
+    const allow = name => findEl(card.tree, el => el.type === "switch" && el.props.label === t("allow", { model: name }));
+    const amount = name => findEl(card.tree, el => el.props?.label === t("max", { model: name }) || el.props?.["aria-label"] === t("max", { model: name }));
+    const shown = name => textOf(findEl(card.tree, el => el.props?.items && el.props.anchor?.props?.["aria-label"] === t("max", { model: name }))?.props.anchor);
+    check("agent limits: unset models are on with DSH's limit", allow("One").props.checked && allow("Two").props.checked && shown("One").includes("DSH limit (9)"), shown("One"));
+    check("agent limits: a saved model that is unavailable keeps its setting, with DSH's limit named", !!allow("old-model") && shown("old-model").includes("12 (DSH allows 9)"), shown("old-model"));
+    const choices = findEl(card.tree, el => el.props?.items && el.props.anchor?.props?.["aria-label"] === t("max", { model: "One" })).props.items.map(item => item.label);
+    check("agent limits: the choices count the main agent, so they start at 2", choices.join() === "DSH limit (9),2,3,4,5,6,7,8,9", choices);
+    const menu = findEl(card.tree, el => el.props?.items && el.props.anchor?.props?.["aria-label"] === t("max", { model: "One" })) ?? null, pick = amount("One");
+    if (menu) menu.props.onSelect("3"); else pick.props.onChange(3);
+    await drain(); card.render();
+    check("agent limits: a maximum saves for its own model alone", requests.at(-1).options.body === '{"provider":"local","model":"one","enabled":true,"max":3}', requests.at(-1).options.body);
+    await allow("One").props.onChange(false); card.render();
+    check("agent limits: off hides the maximum but remembers it", !amount("One") && requests.at(-1).options.body.endsWith('"enabled":false,"max":3}'));
+    await allow("One").props.onChange(true); card.render();
+    const again = findEl(card.tree, el => el.props?.items && el.props.anchor?.props?.["aria-label"] === t("max", { model: "One" })), back = amount("One");
+    if (again) again.props.onSelect("0"); else back.props.onChange(0);
+    await drain(); card.render();
+    check("agent limits: DSH's limit clears the maximum", requests.at(-1).options.body.endsWith('"enabled":true,"max":null}'), requests.at(-1).options.body);
+    reject = true; await allow("Two").props.onChange(false); card.render();
+    check("agent limits: a refused save keeps the switch and shows why", allow("Two").props.checked && textOf(card.tree).includes("fixture limits refused"));
+    check("agent limits: every label exists in both languages", missing.length === 0 && Object.keys(words.en).join() === Object.keys(words.zh).join(), missing);
+    card.dispose();
+  } finally { globalThis.fetch = originalFetch; }
 }
 // The scheduler settings use the native General row and switch. Saving and
 // resetting are host writes; typing, opening settings and errors never reload.

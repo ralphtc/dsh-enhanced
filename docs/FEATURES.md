@@ -10,11 +10,13 @@
 - **Chat actions.** Create, rename, fork, archive, unarchive, copy the session ID, pin, unpin or delete. Status indicators cover work in progress, delegated agents, approvals, plan review and unread completions. Stopping active work to archive a chat requires confirmation.
 - **Interface.** English and Chinese interface strings cover the main controls. Narrow question cards stack their actions and give long prompts a scrolling area so answers stay reachable. The optional login preference hides the DeepSeek sign-in entry in the sidebar menu. Authentication continues to operate.
 
+- **Sound.** A short rising tone plays in the browser when a main agent finishes, and a falling one when its turn ends in an error. It waits until queued messages, goals and running subagents are done, and stays silent when you press Stop. One tab plays it. Browsers allow sound only after you click or type on the page once, and phones usually mute a page in the background.
+
 ### Recover a deleted conversation
 
 Choose **Delete chat** or **Delete session** from the menu. An idle conversation moves to the bin with an Undo action. When work is active, review the affected turn, subagents, jobs and schedules before confirming the stop. Deleted sessions disappear from regular lists, archives and search.
 
-Open **Settings → Recycle Bin** to search by title and review deletion and expiry dates. Recover restores identity, history, workspace, archive state and pin where available. Stopped work stays stopped. Retention is **14 days** with cleanup at startup and roughly once a minute. Delegated child histories follow the parent. Independent forks are retained, with dependent logs migrated when supported. A busy writer, unsupported migration or storage error can delay removal. This feature requires local DSH JSONL persistence. [Storage and removal](PRIVACY.md)
+Open **Settings → Recycle Bin** to search by title and review deletion and expiry dates. Recover restores identity, history, workspace, archive state and pin where available. Stopped work stays stopped. Retention is **14 days** unless you choose 7, 30 or 90 there. A new choice applies to later deletions, and chats already in the bin keep their deadline. Expired chats are removed at startup and roughly once a minute. Delegated child histories follow the parent. Independent forks are retained, with dependent logs migrated when supported. A busy writer, unsupported migration or storage error can delay removal. This feature requires local DSH JSONL persistence. [Storage and removal](PRIVACY.md)
 
 ## Follow a task across turns
 
@@ -34,6 +36,8 @@ Open **Settings → Recycle Bin** to search by title and review deletion and exp
 | `/verify` · `/verify changes` | Ask the agent to verify recent work against the request |
 | `/verify project` | Ask the agent to discover and exercise applicable project checks |
 | `/verify deliverables` | Ask the agent to open outputs, examine their contents and smoke-test runnable deliveries when appropriate |
+| `/review` · `/review FOCUS` | Have a separate read-only agent review the uncommitted changes, else this branch, else the last commit |
+| `/review changes` · `/review branch` · `/review commit` | Choose what to review. Add a focus after it if you like |
 | `/verify status` | Display recorded evidence and applicable suggestions without requesting a new run |
 
 For example, enter `/checks add unit npm test`. Have the agent read the relevant files and run `/artifacts` to see their exact paths. If the report lists `src/export.js` and `test/export.test.js`, enter `/checks scope unit ["src/export.js","test/export.test.js"]`. If the report lists absolute paths, use those instead. A warning about missing or unobserved paths means the scope was saved but coverage may remain unknown. Ask the agent to run the command after setting the scope. Select its result in **Verification** and use its actual number with `/criteria link`. A declared scope can miss dependencies. Leave a project-wide check unscoped if the impact is uncertain.
@@ -48,7 +52,33 @@ For example, enter `/checks add unit npm test`. Have the agent read the relevant
 - **Reminders.** Short reviews can appear after edits, stale evidence, presentation, task completion and compaction. A final review can flag unresolved checks. These notes leave completion decisions with the user and agent.
 - **Repeated work.** Bounded fingerprints detect repeating two-to-four-action sequences and recurring errors across calls. Exclusions reduce noise from polling, waiting and pagination. A cooldown limits repeats. Recovery hints describe uncertain outcomes and avoid automatic replay of actions.
 
+### Review by a second agent
+
+`/review` starts a subagent on the chat’s current model with a fresh view of the changes. It can read and search files. It gets a shell only where DSH confines commands, and that shell stays in the read-only sandbox. Every other tool is refused, whatever permissions the chat has. The findings return to the chat with numbers, and nothing changes until you say which ones to fix. The command needs DSH’s local subagents. Outside Git, name the files to review.
+
+### Agent limits per model
+
+Under **Settings → Models**, choose which models may use subagents and how many agents can run at once, counting the main agent. The agent learns the number for its current model, and again when you switch models or change the setting. See [Agent limits](SETTINGS.md#agent-limits).
+
+### Undo the changes of one turn
+
+The options for undo, checks, reviews and the sound are in [Agent work](SETTINGS.md#agent-work).
+
+**Undo changes** appears below a reply whose turn changed files. The dialog lists every file, and you can leave some out. **Reapply changes** brings them back. The agent is told with your next message.
+
+- Inside a Git repository this covers all tracked and new files, whichever tool or command changed them. Elsewhere, and for ignored files, it covers the `write`, `edit` and `apply_patch` tools.
+- Files are compared at the start and end of the turn, so changes that you made in between are included. Files that another chat changed with its file tools are left out, but what its commands changed cannot be told apart. Subagents that ran during the turn are included as well.
+- A file that changed again later is left alone and named in the result. Undo later turns first to go further back.
+- The repository, its index and its history are never written. Commits stay, and so do effects outside the files.
+- Not covered: files over the size limit (32 MB by default), repositories with more than 50,000 files, nested repositories, files on a remote execution host, and a repository that Git takes too long to list. Git’s converted line endings are detected and such a file is marked as not restorable when its original bytes are unknown.
+
 ### Edit and delivery checks
+
+**When an edit does not match**, the failed result also shows the closest text in the file with its line numbers and the first difference. For text that occurs several times it lists the lines. Files over 1 MiB are skipped.
+
+**Project checks** run the checkers that the project itself configures and has installed: `tsc` or `vue-tsc`, ESLint, Biome, Ruff, Pyright, mypy, `go vet` and `cargo check`. Nothing is installed or downloaded. Type checkers run once before the first edit, which can delay that edit by up to 25 seconds, so only new errors are reported. The agent sees errors in the files it edited with a later tool result, and anything still new once more before it finishes. At most one checker runs at a time, for up to 90 seconds.
+
+Checkers run in DSH’s sandbox, read-only except for the compilers that need their build folder. Those that can execute project code, such as ESLint and mypy plugins or build scripts, are skipped when DSH does not confine commands. A checker that is missing, broken or too slow reports nothing. No note is not proof of a clean project.
 
 **On successful edits** the plugin compares the before and after values of top-level `write`, `edit` and `apply_patch` calls. It reports newly introduced syntax errors and can flag empty text or conflict markers. The parsers cover JavaScript modules and CommonJS, supported TypeScript, strict JSON, inline HTML scripts, Python and Bash. Type checking, execution and full linting remain separate. JSX, Flow, declarations, minified bundles, known JSONC configs, external scripts and templates may be skipped.
 

@@ -10,7 +10,7 @@ import Storage from '@deepseek-ai/dsh-storage';
 import * as StorageJson from '@deepseek-ai/dsh-storage-json';
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain';
 import Workspace from '@deepseek-ai/dsh-workspace';
-import { RecycleBin, RETENTION_MS } from '../lib/recycle-bin.js';
+import { RecycleBin, RETENTION_MS, recycleBinDomain } from '../lib/recycle-bin.js';
 import { mkdtemp, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -46,7 +46,8 @@ try {
  const service={async list(){return {items:(await ctx.sessionQuery.listSessions()).map(row=>({sessionId:row.header.id}))}}};
  const binCtx=ctx.extend({sessionController:service});
  let now=Date.now();
- bin=await new RecycleBin(binCtx,{now:()=>now}).init();
+ let domain=await ctx.storageDomain.open(recycleBinDomain);
+ bin=await new RecycleBin(binCtx,{now:()=>now,settings:domain.global}).init();
  const owned=await ctx.agents.create({sessionId:'native-a',meta:{cwd:home}});
  owned.agent.session.append('session/title',{title:'Native example',source:{kind:'user'},messageSeqs:[]});
  await ctx.sessions.flush(owned.agent.session);
@@ -65,6 +66,9 @@ try {
  assert.deepEqual(await bin.list(),[]);
  await assert.rejects(access(directory),{code:'ENOENT'});
  assert.equal((await ctx.sessionQuery.listSessions()).length,0);
+ // The choice is saved in DSH's own storage and read back after reopening.
+ assert.equal(bin.retentionDays,14); await bin.setRetention(30); await domain.close();
+ domain=await ctx.storageDomain.open(recycleBinDomain); assert.deepEqual(domain.global.get(),{retentionDays:30}); bin.settings=domain.global;
  // Work in progress, reported and stopped through DSH's own archive events
  // (the way dsh-jobs answers them): refused first, stopped on request.
  const running=new Set(['native-busy']), stopped=[];
@@ -74,12 +78,13 @@ try {
  }});
  const busy=await ctx.agents.create({sessionId:'native-busy',meta:{cwd:home}});
  await ctx.sessions.flush(busy.agent.session);
- await assert.rejects(bin.delete('native-busy'),error=>{ assert.equal(error.status,409); assert.deepEqual(error.details,{code:'session-active',activity:[{kind:'job',items:[{id:'job-1',label:'npm run dev'}]}]}); return true; });
+ await assert.rejects(bin.delete('native-busy'),error=>{ assert.equal(error.status,409); assert.deepEqual(error.details,{code:'session-active',retentionDays:30,activity:[{kind:'job',items:[{id:'job-1',label:'npm run dev'}]}]}); return true; });
  assert.deepEqual(await bin.list(),[]); assert(!ctx.workspaceRegistry.archivedSessionIds.includes('native-busy'));
  assert.notEqual(ctx.sessions.get('native-busy'),undefined); assert.deepEqual(stopped,[]);
  await bin.delete('native-busy',{stopActivity:true});
  assert.deepEqual(stopped,['native-busy']); assert.equal(ctx.sessions.get('native-busy'),undefined);
- assert.deepEqual((await bin.list()).map(item=>item.sessionId),['native-busy']);
+ assert.deepEqual((await bin.list()).map(item=>[item.sessionId,(item.expiresAt-item.deletedAt)/86_400_000]),[['native-busy',30]]);
+ await domain.close();
  console.log('PASS native Cordis/AgentRegistry/SessionStore/JSONL/Workspace/SQLite delete, recover and purge (' + compression + ')');
  console.log('PASS native workspace/session-activity refusal and workspace/session-stop on delete (' + compression + ')');
 } finally { await bin?.close(); for (const f of fibers.reverse()) await f.dispose(); await rm(home,{recursive:true,force:true}); }
