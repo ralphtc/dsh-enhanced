@@ -22,7 +22,7 @@ DSH Enhanced brings everyday improvements to **DeepSeek Harness Web**, from orga
 
 ## Get started
 
-Choose the plugin `.tgz` and its checksum from [GitHub Releases](https://github.com/ralphtchua/dsh-enhanced/releases). [Read the RC.7 upgrade notes](docs/INSTALL.md#upgrading-to-rc7) before you start.
+Choose the plugin `.tgz` and its checksum from [GitHub Releases](https://github.com/ralphtc/dsh-enhanced/releases). [Read the RC.7 upgrade notes](docs/INSTALL.md#upgrading-to-rc7) before you start.
 
 1. Back up the Web profile. Keep the installation archive in a stable folder on the DSH host.
 2. Select the archive in **Plugins → Add plugin**, or run this command on the host.
