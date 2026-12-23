@@ -15,7 +15,11 @@ try{
   try{for(const[plugin,config]of [[Storage],[StorageJson,{root:path.join(root,'storage')}],[StorageDomain,{backend:'json'}],[uiPreferencesPlugin]]){const fiber=ctx.plugin(plugin,config);fibers.push(fiber);await fiber.await();}assert.equal(uiPreferenceSnapshot().hideDeepseekLogin,expected);if(!index) {
    const {quality,images,features}=uiPreferenceSnapshot();
    assert.equal(features.answeredNote,"profile");
-   assert.ok(Object.entries(features).every(([k,v])=>k==="answeredNote" || v===true));
+   const work=uiPreferenceSnapshot().agentWorkDefaults;
+   assert.ok(Object.entries(features).every(([k,v])=>k==="answeredNote" || (k in work ? v===work[k] : v===true)));
+   for (const key of ["completionSound","turnUndo","projectChecks","editHints","reviewCommand"]) assert.equal(work[key],true);
+   await saveUiPreferences({features:{...work,undoDays:30,reviewInstructions:"Focus on tests"}});
+   for (const value of [{undoDays:2},{undoStorage:"2"},{checkWhen:"never"},{completionTone:"horn"},{reviewInstructions:"x".repeat(1001)}]) await assert.rejects(saveUiPreferences({features:value}),error=>error.status===400);
    await Promise.all([saveUiPreferences({features:{chatSidebar:false}}),saveUiPreferences({features:{read_pdf:false,answeredNote:"facts"}})]);
    for (const value of [{features:{}},{features:{read_pdf:1}},{features:{unknown:true}},{features:{answeredNote:"yes"}},{features:{read_pdf:false},hideDeepseekLogin:false}])
     await assert.rejects(saveUiPreferences(value),error=>error.status===400);
@@ -28,6 +32,10 @@ try{
    const saved=uiPreferenceSnapshot().quality;
    const f=uiPreferenceSnapshot().features;
    assert.equal(f.answeredNote,"facts");
+   assert.equal(f.undoDays,30);assert.equal(f.reviewInstructions,"Focus on tests");
+   const files=fs.readdirSync(path.join(root,'storage'),{recursive:true}).filter(name=>String(name).endsWith('.json')).map(name=>[String(name),fs.readFileSync(path.join(root,'storage',String(name)),'utf8')]);
+   assert.ok(files.find(([name])=>name.includes('dsh_enhanced_agent_work'))[1].includes('undoDays'));
+   assert.ok(!/undoDays|turnUndo|completion/.test(files.find(([name])=>name.includes('dsh_enhanced_features'))[1]),'an earlier version can still read its own record');
    assert.equal(f.read_pdf,false);
    assert.equal(f.chatSidebar,false);
    assert.equal(f.inlineImages,true);
@@ -59,7 +67,7 @@ try{
   assert.equal(route.auth,'required');assert.equal(route.path,'/dsh-enhanced/ui-preferences');
   const host='127.0.0.1:3080',call=async(headers={},body,method=body===undefined?'GET':'POST')=>{const res=response();await handler({method,url:'/dsh-enhanced/ui-preferences',headers:{host,'x-dsh-enhanced':'1',...headers},body:JSON.stringify(body)},res);return res;};
   assert.equal((await call({'sec-fetch-site':'cross-site'})).status,403);assert.equal((await call({'x-dsh-enhanced':''})).status,403);assert.equal((await call({},undefined,'DELETE')).status,405);
-  assert.equal((await call({},{hideDeepseekLogin:true})).status,415);assert.equal((await call({'content-type':'application/json'},{hideDeepseekLogin:'true'})).status,400);assert.equal((await call({'content-type':'application/json'},{hideDeepseekLogin:true,other:true})).status,400);assert.equal((await call({'content-type':'application/json'},{text:'x'.repeat(2200)})).status,413);
+  assert.equal((await call({},{hideDeepseekLogin:true})).status,415);assert.equal((await call({'content-type':'application/json'},{hideDeepseekLogin:'true'})).status,400);assert.equal((await call({'content-type':'application/json'},{hideDeepseekLogin:true,other:true})).status,400);assert.notEqual((await call({'content-type':'application/json'},{features:{reviewInstructions:'审'.repeat(1000)}})).status,413);assert.equal((await call({'content-type':'application/json'},{text:'x'.repeat(8300)})).status,413);
   assert.equal((await call({'content-type':'application/json'},{hideDeepseekLogin:true})).status,200);assert(stored.hideDeepseekLogin);assert(JSON.parse((await call()).body).settings.hideDeepseekLogin);
  }finally{release();}
  await assert.rejects(saveUiPreferences({hideDeepseekLogin:true}),error=>error.status===503);

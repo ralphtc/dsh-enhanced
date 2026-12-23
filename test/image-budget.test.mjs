@@ -21,7 +21,7 @@ import { createProvider } from "@earendil-works/pi-ai/models";
 import { registerVisualContext } from "../lib/visual-context.js";
 import Engine from "../lib/compaction.js";
 import { bindPreferences } from "../lib/compaction-preferences.js";
-import { isImageBudgetFailure, isInvalidMediaFailure, planImageOffload, planScreenshotRetention, registerImageBudgetRecovery, screenshotLimit, sessionScreenshotLimit, IMAGE_RECOVERY_LIMIT, KEEP_SCREENSHOTS, MAX_EXTRA_SCREENSHOTS } from "../lib/image-budget.js";
+import { isImageBudgetFailure, isInvalidMediaFailure, planImageOffload, registerImageBudgetRecovery, IMAGE_RECOVERY_LIMIT } from "../lib/image-budget.js";
 
 const target = { provider: "image-oracle", model: "fixture-vision" };
 const model = { ...target, id: target.model, name: target.model, api: "openai-completions", baseUrl: "https://invalid.invalid", contextWindow: 180000, maxTokens: 32768, reasoning: false, input: ["text", "image"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } };
@@ -115,15 +115,13 @@ try {
 	const shotNames = () => retained(browsing.session).map((b) => b.attachment.name);
 	const pad = (n) => `shot_${String(n).padStart(12, "0")}.jpg`;
 	// The fixture route: 180,000-token window, 32,768 output reserve -> limit 2 + floor(0.04 * 147,232 / 1,500) = 5.
-	assert.equal(screenshotLimit(model.contextWindow, 32768), 5);
 	await shoot(5);
 	assert.deepEqual(shotNames(), ["screen-555.png", pad(1), pad(2), pad(3), pad(4), pad(5)], "screenshots accumulate up to the route's limit");
 	assert.equal(offloads(browsing.session).length, 0, "no offload decision (no prompt re-read) below the limit");
 	assert.equal(browsing.session.requestContext().contextWindow, model.contextWindow, "the plugin sees the window configured for the model");
 	assert.equal(browsing.session.requestHeader().config.maxTokens, 32768, "and the output cap configured for it");
-	assert.equal(sessionScreenshotLimit(browsing.session), 5, "the limit comes from the session's logged route context and output cap");
 	await shoot(1);
-	assert.deepEqual(shotNames(), ["screen-555.png", pad(5), pad(6)], "past the limit, one decision keeps only the newest " + KEEP_SCREENSHOTS + "; other images are untouched");
+	assert.deepEqual(shotNames(), ["screen-555.png", pad(5), pad(6)], "past the limit, one decision keeps only the newest two; other images are untouched");
 	assert.equal(offloads(browsing.session).length, 1);
 	assert.deepEqual({ retired: status().retiredScreenshots, decisions: status().screenshotRetirements, limit: status().screenshotLimit }, { retired: 4, decisions: 1, limit: 5 });
 	await shoot(3);
@@ -136,28 +134,6 @@ try {
 	assert.equal(status().retiredScreenshots, 8);
 	console.log("PASS browser screenshots: accumulate to the context-scaled limit, then one decision keeps the newest two; uploads and originals are untouched");
 
-	// Limits per route budget; unknown metadata keeps the previous two-screenshot rule.
-	assert.deepEqual([[524288, 130000], [655360, 130000], [327680, 90000], [245760, 70000], [215000, 80000], [143360, 40000], [32768, 16384]].map(([w, t]) => screenshotLimit(w, t)), [12, 14, 8, 6, 5, 4, 2]);
-	for (const [w, t] of [[undefined, 100], [0, 0], [-5, 0], [1000, 2000], [1.5, 0], ["524288", 0]]) assert.equal(screenshotLimit(w, t), KEEP_SCREENSHOTS);
-	assert.equal(screenshotLimit(10_000_000, 0), KEEP_SCREENSHOTS + MAX_EXTRA_SCREENSHOTS, "the extra allowance is capped");
-	assert.equal(screenshotLimit(524288, undefined), 2 + Math.min(12, Math.floor(524288 * 0.04 / 1500)), "a missing output cap uses the whole window");
-	const routed = (context, config) => ({ requestContext: () => context, requestHeader: () => config && { config } });
-	assert.equal(sessionScreenshotLimit(routed({ provider: "p", model: "m", contextWindow: 245760 }, { provider: "p", model: "m", maxTokens: 70000 })), 6);
-	assert.equal(sessionScreenshotLimit(routed({ provider: "p", model: "m", contextWindow: 245760 }, { provider: "p", model: "other", maxTokens: 70000 })), KEEP_SCREENSHOTS, "a stale route pair uses the default");
-	assert.equal(sessionScreenshotLimit(routed(undefined, undefined)), KEEP_SCREENSHOTS);
-	assert.equal(sessionScreenshotLimit({ requestContext() { throw new Error("broken"); } }), KEEP_SCREENSHOTS);
-	console.log("PASS screenshot limits scale with each route's message budget and fail safe");
-
-	// The screens of one multi-screen capture (shot_<id>_<n>.jpg) count as one screenshot.
-	const results = [["shot_aa.jpg"], ["shot_bb_1.jpg", "shot_bb_2.jpg", "shot_bb_3.jpg"], ["upload.png", "shot_cc.jpg"]];
-	const fake = { surface: { nodes: [0, 1, 2] }, eventAt: (seq) => ({ type: "tool/result", seq }), deriveEventMessage: (e) => ({ content: results[e.seq].map((name) => ({ type: "image", attachment: { name } })) }) };
-	assert.deepEqual(planScreenshotRetention(fake), { removed: 1, targets: [{ seq: 0, imageIndexes: [0] }] }, "a capture's screens stay together");
-	assert.deepEqual(planScreenshotRetention(fake, 1), { removed: 4, targets: [{ seq: 0, imageIndexes: [0] }, { seq: 1, imageIndexes: [0, 1, 2] }] }, "and leave together");
-	assert.equal(planScreenshotRetention(fake, 2, 5), null, "five screenshot images fit a limit of five");
-	assert.deepEqual(planScreenshotRetention(fake, 2, 4), { removed: 1, targets: [{ seq: 0, imageIndexes: [0] }] }, "past the limit only captures older than the newest two leave");
-	const twoBig = { surface: { nodes: [0, 1] }, eventAt: (seq) => ({ type: "tool/result", seq }), deriveEventMessage: (e) => ({ content: [["shot_dd_1.jpg", "shot_dd_2.jpg", "shot_dd_3.jpg"], ["shot_ee_1.jpg", "shot_ee_2.jpg", "shot_ee_3.jpg"]][e.seq].map((name) => ({ type: "image", attachment: { name } })) }) };
-	assert.equal(planScreenshotRetention(twoBig, 2, 4), null, "the newest two captures always stay, even past the limit (no decision that removes nothing)");
-	console.log("PASS multi-screen captures are kept or left out as one screenshot");
 	const agent = await create("thirteen-screenshots");
 	for (let i = 0; i < 13; i++) await send(agent, user("capture"));
 	assert.equal(toolRuns, 13); assert.equal(offloads(agent.session).length, 1); assert.equal(retained(agent.session).length, 12);

@@ -24,6 +24,24 @@ test("same-batch repeats, stale projections, grouped retention and adapter prici
 	assert.equal(replaceRepeat(session,[original,original]),undefined);
 	assert.equal(visualPlan(session,llm,{...settings,adaptive:false,deduplicate:false}).removed,0);
 });
+test("captures scale with the route's budget, the screens of one capture stay together, and uploads never leave",()=>{
+	const route={provider:"x",model:"y"};
+	function shots(names,{context={...route,contextWindow:100000},config={...route,maxTokens:10000}}={}) {
+		const events=names.map((group,turn)=>({type:"tool/result",data:{turn,step:1,message:{toolCallId:"c"+turn,content:group.map(name=>({type:"image",attachment:{name,width:1280,height:960}}))}}}));
+		return {surface:{nodes:events.map((_,i)=>i)},eventAt:i=>events[i],deriveEventMessage:e=>e.data.message,requestContext:()=>context,requestHeader:()=>({config})};
+	}
+	const prefs={share:4,keep:2,adaptive:true}, plan=(names,options)=>visualPlan(shots(names,options),null,prefs);
+	// 1280x960 costs about 1,527 tokens: a 3,600-token budget (4% of 90,000) holds two older captures.
+	const single=n=>Array.from({length:n},(_,i)=>[`shot_${String(i).padStart(4,"0")}.jpg`]);
+	assert.equal(plan(single(4)).removed,0);
+	assert.deepEqual(plan(single(5)).targets,[0,1,2].map(seq=>({seq,imageIndexes:[0]})));
+	assert.equal(plan(single(5),{context:{...route,contextWindow:400000}}).removed,0,"a larger window keeps more");
+	assert.equal(plan(single(40),{context:{...route,contextWindow:100000000}}).removed,38,"never more than the fixed ceiling of extra captures");
+	assert.equal(plan(single(3),{context:{provider:"x",model:"other",contextWindow:400000}}).removed,1,"a stale route pair has no budget for older captures");
+	const mixed=[["upload.png","shot_aa_1.jpg","shot_aa_2.jpg","shot_aa_3.jpg"],["shot_bb.jpg"],["shot_cc.jpg"]];
+	assert.deepEqual(plan(mixed).targets,[{seq:0,imageIndexes:[1,2,3]}],"the screens of a capture leave together, without the upload");
+	assert.equal(plan(mixed.slice(0,2)).removed,0,"the newest two captures stay, whatever they cost");
+});
 test("two nearly identical frames yield a comparison crop while preserving originals",async()=>{
 	const refs=[0,1].map(attachmentId=>({attachmentId}));
 	const base=await sharp({create:{width:180,height:100,channels:3,background:"#000"}}).png().toBuffer();

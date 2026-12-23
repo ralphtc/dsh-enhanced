@@ -10,13 +10,21 @@ Install on a trusted [DSH Web host](../README.md#compatibility). The plugin uses
 2. Use **Plugins → Add plugin** with the host-side archive path, or use the following command. Choose one method.
 
    ```sh
-   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.6.tgz" --offline --ignore-scripts
+   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.7.tgz" --offline --ignore-scripts
    ```
 
 3. Run `dsh web --dump-config` locally. Expect a single `id: dsh-enhanced` row. Avoid sharing complete configuration dumps.
 4. Wait for running work to finish, restart DSH and refresh the page. Check the Chat and Work selector, the General settings and `/verify status` in a new conversation.
 
 If the host needs a package manager or missing dependencies, prepare them first. Python 3 and Bash support extra parse checks. Sharp enables image transforms. FFmpeg is optional for media previews. The Recycle Bin requires DSH’s local JSONL session store. Other storage backends and service supervisors should be evaluated in a disposable profile.
+
+## Upgrading to RC.7
+
+**Settings → General → Agent work** controls turn undo, project checks, edit hints, the completion sound and `/review`. These features start enabled. Use a trusted project for the first run. Project checks can run local tools and read project configuration. Undo can keep local copies of uncommitted files, including sensitive material, for up to seven days and 2 GB by default. Review [storage and permissions](PRIVACY.md) before opening a workspace.
+
+**Settings → Models** lets each model work alone or use a chosen number of agents, including the main agent. Existing models keep DSH’s behavior until you change a setting. **Recycle Bin** retention remains 14 days by default. Changing it affects future deletions only.
+
+For an upgrade, retain the previous archive and back up the profile. After restarting, check that your preferences and Chat or Work selection are intact. [Rollback steps](#upgrade-and-remove) apply if you need to restore the previous build.
 
 ## Smart Compaction
 

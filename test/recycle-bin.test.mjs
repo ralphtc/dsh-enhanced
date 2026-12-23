@@ -15,7 +15,7 @@ async function fixture(t) {
 	const emitted = [], opened = [], disposed = [], asked = [];
 	// What DSH's `workspace/session-activity` providers would report, per chat.
 	const activity = new Map();
-	let bin;
+	let bin, settings = { retentionDays: 14 };
 	const pathFor = header => join(root, "project", encodeURIComponent(header.id), "session.v4.jsonl");
 	// A stand-in for DSH's JSONL backend: the bin only accepts that class.
 	const persistence = Object.setPrototypeOf({
@@ -73,7 +73,7 @@ async function fixture(t) {
 		await writeFile(pathFor(header), "conversation " + id);
 		cache.set(id, { title: "Chat " + id });
 	};
-	const start = async () => { bin = await new RecycleBin(ctx, { now: () => now }).init(); return bin; };
+	const start = async () => { bin = await new RecycleBin(ctx, { now: () => now, settings: { get: () => settings, set: async next => { settings = next; } } }).init(); return bin; };
 	t.after(async () => { await bin?.close(); await rm(home, { recursive: true, force: true }); });
 	return { home, root, ctx, headers, cache, archived, pinned, live, agents, locks, opened, disposed, emitted, activity, asked, add, start,
 		advance: ms => { now += ms; }, get bin() { return bin; }, path: id => pathFor(headers.get(id)) };
@@ -104,7 +104,7 @@ test("like native archive, a chat with work in progress is refused unless its wo
 	f.activity.set("busy", [{ kind: "turn" }, { kind: "job", items: [{ id: "job-1", label: "npm run dev", pid: 42 }, { id: "job-2" }] }]);
 	await assert.rejects(f.bin.delete("busy"), error => {
 		assert.equal(error.status, 409);
-		assert.deepEqual(error.details, { code: "session-active", activity: [{ kind: "turn" }, { kind: "job", items: [{ id: "job-1", label: "npm run dev" }, { id: "job-2" }] }] });
+		assert.deepEqual(error.details, { code: "session-active", retentionDays: 14, activity: [{ kind: "turn" }, { kind: "job", items: [{ id: "job-1", label: "npm run dev" }, { id: "job-2" }] }] });
 		return true;
 	});
 	// A refusal changes nothing: no record, no archive, still listed.
@@ -211,6 +211,19 @@ test("concurrent restore and expiry serialize, and plugin unloading restores nat
 	await f.bin.close(); assert.equal(f.ctx.agents.create, original);
 });
 
+test("a new retention applies to later deletions and never moves an existing deadline", async t => {
+	const f = await fixture(t), day = RETENTION_MS / 14; for (const id of ["before", "long", "short"]) await f.add(id);
+	await f.start(); await f.bin.delete("before");
+	await f.bin.setRetention(90); await f.bin.delete("long"); await f.bin.setRetention(7); await f.bin.delete("short");
+	for (const days of [0, 8, "30", null, undefined]) await assert.rejects(f.bin.setRetention(days), error => error.status === 400);
+	const kept = async () => Object.fromEntries((await f.bin.list()).map(row => [row.sessionId, (row.expiresAt - row.deletedAt) / day]));
+	assert.deepEqual(await kept(), { before: 14, long: 90, short: 7 });
+	await f.bin.close(); await f.start(); assert.equal(f.bin.retentionDays, 7); assert.deepEqual(await kept(), { before: 14, long: 90, short: 7 });
+	f.advance(7 * day); assert.deepEqual(await kept(), { before: 14, long: 90 });
+	f.advance(7 * day); assert.deepEqual(await kept(), { long: 90 });
+	f.advance(76 * day - 1); await f.bin.restore("long"); assert.deepEqual(await kept(), {});
+});
+
 test("HTTP controls sit behind DSH's sign-in and require the same-origin application header, bounded JSON, and validated actions", async t => {
 	const f = await fixture(t); await f.add("http"); await f.start(); const handler = recycleBinHandler(f.bin);
 	// DSH checks the signed browser session before the handler runs
@@ -240,7 +253,12 @@ test("HTTP controls sit behind DSH's sign-in and require the same-origin applica
 	// Work in progress: the refusal carries what native archive reports.
 	f.activity.set("http", [{ kind: "subagent", items: [{ id: "a1", label: "Explorer" }] }]);
 	assert.deepEqual(await request("POST", { action: "delete", sessionId: "http" }, headers),
-		{ status: 409, ok: false, error: "This chat has work in progress", code: "session-active", activity: [{ kind: "subagent", items: [{ id: "a1", label: "Explorer" }] }] });
+		{ status: 409, ok: false, error: "This chat has work in progress", code: "session-active", retentionDays: 14, activity: [{ kind: "subagent", items: [{ id: "a1", label: "Explorer" }] }] });
+	assert.equal((await request("POST", { action: "retention", days: 8 }, headers)).status, 400);
+	assert.equal((await request("POST", { action: "retention", days: 30 }, { "content-type": "application/json" })).status, 403);
+	assert.deepEqual(await request("POST", { action: "retention", days: 30 }, headers), { status: 200, ok: true, retentionDays: 30 });
+	const { retentionDays, retentionChoices } = await request("GET", undefined, headers); assert.deepEqual([retentionDays, retentionChoices], [30, [7, 14, 30, 90]]);
+	assert.equal((await request("POST", { action: "delete", sessionId: "http" }, headers)).retentionDays, 30);
 	assert.equal((await request("POST", { action: "delete", sessionId: "http", stopActivity: "yes" }, headers)).status, 400);
 	assert.equal((await f.bin.list()).length, 0);
 	assert.equal((await request("POST", { action: "delete", sessionId: "http", stopActivity: true }, headers)).status, 200);
