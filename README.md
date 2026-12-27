@@ -39,7 +39,7 @@ Open **Settings → General → [Enhanced features](docs/SETTINGS.md#enhanced-fe
 
 In **Settings → General**, adjust continuation, screenshot history, task reminders and checks. Use **Settings → Recycle Bin** to restore a conversation and **Settings → DSH controls** for server actions.
 
-Fresh installs keep the host’s presets. [Smart Compaction](docs/INSTALL.md#smart-compaction) needs a participating preset. Automatic continuation, result recall and optional llama-swap management start off. If an older version supplied custom presets, read the [upgrade guide](docs/INSTALL.md#upgrade-and-remove) first.
+DSH 0.4 handles compaction timing natively. Fresh installs keep the host’s presets. [Smart Compaction](docs/INSTALL.md#smart-compaction) needs a participating preset. Automatic continuation, result recall and optional llama-swap management start off. If an older version supplied custom presets, read the [upgrade guide](docs/INSTALL.md#upgrade-and-remove) first.
 
 [See the interface and media switches](media/screens/features.png) · [See the context and tool controls](media/screens/tools.png)
 
@@ -52,6 +52,6 @@ The demo uses scripted replies in DSH Web. The agent runs a real Node test, fixe
 
 ## Compatibility
 
-RC.7 targets DSH Web 0.3.0-rc.4 with Node.js 24.24.0 on Linux x64. No companion plugin, dedicated GPU or specific model is required. Desktop and other platforms remain unverified.
+This source tree supports DSH Web 0.3.0-rc.4 and 0.4.0-rc.1 with Node.js 24.24.0 on Linux x64. No companion plugin, dedicated GPU or specific model is required. Desktop and other platforms remain unverified.
 
 [Build and test from source](docs/INSTALL.md#build-and-test) · [Optional dependencies](docs/INSTALL.md#install-a-bundle) · [MIT license](LICENSE) · [Third-party notices](docs/NOTICES.md)

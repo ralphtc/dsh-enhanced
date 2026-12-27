@@ -1,5 +1,7 @@
 // The per-model subagent limit through the real DSH loop, subagent manager, workflow engine and
 // signed-in web route. The model is scripted; no GPU or network is used.
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
 import assert from "node:assert/strict";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -55,7 +57,14 @@ try {
 	await mount("dsh-subprocess-local", {}); await mount("dsh-sandbox-local", {});
 	await mount("dsh-agent-loop"); await mount("dsh-subagent", {}); await mount("dsh-subagent-spawn-in-process", {});
 	await mount("dsh-tool-subagent", { provider: "spawn", toolName: "subagent" });
-	await mount("dsh-ptc-runtime-node", {}); await mount("dsh-workflow-ptc", { provider: "spawn" }); await mount("dsh-tool-workflow", {});
+	let workflows = true;
+	try { require.resolve("@deepseek-ai/dsh-workflow-ptc"); } catch (error) {
+		if (error.code !== "MODULE_NOT_FOUND") throw error;
+		workflows = false;
+	}
+	if (workflows) {
+		await mount("dsh-ptc-runtime-node", {}); await mount("dsh-workflow-ptc", { provider: "spawn" }); await mount("dsh-tool-workflow", {});
+	}
 	ctx.llm.registerAdapter([provider], adapter);
 	const { registerSubagentLimits, SubagentLimits } = await import("../lib/subagent-limits.js");
 	const sendJson = (res, status, value) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(value)); };
@@ -126,31 +135,33 @@ try {
 	assert.deepEqual(requests.at(-1).tools.filter(name => /subagent|workflow/.test(name)), []);
 	for (const [enabled, max] of [[true, 1], [false, null]]) { // Off and a maximum of 1 both refuse a start the model tries anyway.
 		await set(B, enabled, max); await turn("ok"); assert.deepEqual(requests.at(-1).tools.filter(name => /subagent|workflow/.test(name)), []);
-		const refused = results(await turn(spawn(1), workflow(1))); assert.equal(refused.length, 2); assert.equal(children().length, 0); assert.ok(refused.every(text => /Not started|[Uu]nknown|not available/.test(text)), refused.join("\n"));
+		const refused = results(await turn(spawn(1), ...(workflows ? [workflow(1)] : []))); assert.equal(refused.length, workflows ? 2 : 1); assert.equal(children().length, 0); assert.ok(refused.every(text => /Not started|[Uu]nknown|not available/.test(text)), refused.join("\n"));
 	}
 	agent.model.select(A); await turn("ok");
-	assert.equal(told().at(-1), "Maximum number of agents running at once with the current model, including the main agent: 4."); assert.ok(requests.at(-1).tools.includes("subagent") && requests.at(-1).tools.includes("workflow"));
+	assert.equal(told().at(-1), "Maximum number of agents running at once with the current model, including the main agent: 4."); assert.ok(requests.at(-1).tools.includes("subagent") && requests.at(-1).tools.includes("workflow") === workflows);
 	console.log("PASS a model switch and a changed setting both reach the agent");
 
-	// A workflow's agents take turns instead of failing.
-	await set(A, true, 3); peak = 0; script.push(workflow(5)); const from = agent.session.seq; say();
-	await until(() => working === 2, "first workflow agents"); await pause(200); assert.equal(working, 2);
-	await drain();
-	const flow = results(events(agent.session).slice(from)); assert.equal(peak, 2); assert.equal(flow[0].match(/Child done\./g)?.length, 5, flow.join("\n"));
-	console.log("PASS workflow agents wait for a free place");
+	if (workflows) {
+		// A workflow's agents take turns instead of failing.
+		await set(A, true, 3); peak = 0; script.push(workflow(5)); const from = agent.session.seq; say();
+		await until(() => working === 2, "first workflow agents"); await pause(200); assert.equal(working, 2);
+		await drain();
+		const flow = results(events(agent.session).slice(from)); assert.equal(peak, 2); assert.equal(flow[0].match(/Child done\./g)?.length, 5, flow.join("\n"));
+		console.log("PASS workflow agents wait for a free place");
 
-	// Stopping the turn releases the agents still waiting.
-	script.push(workflow(4)); say(); await until(() => working === 2, "workflow to stop"); agent.cancel({ kind: "user" }); await agent.whenIdle(); await until(() => children().length === 0, "stopped agents"); script.length = 0;
-	// So does closing the chat they belong to.
-	{
-		const other = await ctx.agents.create({ sessionId: "limit-closed", cwd: work, sessionMeta: { cwd: work }, agentOptions: { ...A, maxTokens: 32768 } });
-		script.push(workflow(4)); other.agent.followup(createUserMessage({ source: { kind: "user" }, content: [{ type: "text", text: "go" }] }));
-		await until(() => working === 2, "workflow to close"); await other.dispose(); await until(() => children().length === 0 && working === 0, "closed agents"); script.length = 0; finish.length = 0;
-	}
-	// Turning it off while a workflow runs lets running agents finish and starts no more.
-	peak = 0; script.push(workflow(4)); const mid = agent.session.seq; say(); await until(() => working === 2, "workflow before off"); await set(A, false, null); await drain();
-	assert.equal(events(agent.session).slice(mid).filter(event => event.type === "tool/result").length, 1); assert.equal(peak, 2);
-	console.log("PASS stop and off leave nothing waiting");
+		// Stopping the turn releases the agents still waiting.
+		script.push(workflow(4)); say(); await until(() => working === 2, "workflow to stop"); agent.cancel({ kind: "user" }); await agent.whenIdle(); await until(() => children().length === 0, "stopped agents"); script.length = 0;
+		// So does closing the chat they belong to.
+		{
+			const other = await ctx.agents.create({ sessionId: "limit-closed", cwd: work, sessionMeta: { cwd: work }, agentOptions: { ...A, maxTokens: 32768 } });
+			script.push(workflow(4)); other.agent.followup(createUserMessage({ source: { kind: "user" }, content: [{ type: "text", text: "go" }] }));
+			await until(() => working === 2, "workflow to close"); await other.dispose(); await until(() => children().length === 0 && working === 0, "closed agents"); script.length = 0; finish.length = 0;
+		}
+		// Turning it off while a workflow runs lets running agents finish and starts no more.
+		peak = 0; script.push(workflow(4)); const mid = agent.session.seq; say(); await until(() => working === 2, "workflow before off"); await set(A, false, null); await drain();
+		assert.equal(events(agent.session).slice(mid).filter(event => event.type === "tool/result").length, 1); assert.equal(peak, 2);
+		console.log("PASS stop and off leave nothing waiting");
+	} else await set(A, false, null);
 
 	// The user's own actions have no calling agent and are not limited by the model's setting.
 	const own = await ctx.subagents.startActivation({ provider: "spawn", label: "mine", parent: agent, delivery: "caller", signal: new AbortController().signal, prompt: [{ type: "text", text: "CHILD TASK mine" }] });

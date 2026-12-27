@@ -28,6 +28,10 @@ For an upgrade, retain the previous archive and back up the profile. After resta
 
 ## Smart Compaction
 
+On DSH 0.4, DSH schedules checkpoints, sizes the summary and handles context pressure. The old Smart Compaction switch and ceiling are hidden. Saved 0.3 settings remain available for rollback. The Enhanced engine tracks manual jobs, supplies message counts and can retry a truncated checkpoint once. Rebuild old preset overrides from the installed host before upgrading. In particular, 0.4 removed the workflow modules and changed tool registration. The optional `--legacy` switch preserves timed questions, web fetch limits and a 16,384 token summary cap on this host.
+
+### DSH 0.3 scheduling
+
 Fresh installs leave the host’s agent presets intact. **The General settings switch only controls presets already using the Enhanced engine.** Without such a preset, DSH keeps its existing engine.
 
 **Custom presets.** In the relevant preset’s plugin list, locate the `compaction` group and its existing `compaction-basic` row. Change that row’s `name` from `@deepseek-ai/dsh-compaction-basic` to `dsh-enhanced/compaction`. Keep its ID, options and sibling plugins. Never register two compaction engines for one group.

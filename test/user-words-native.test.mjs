@@ -21,7 +21,7 @@ import SessionController from "@deepseek-ai/dsh-api-session-controller";
 import Typert from "@deepseek-ai/dsh-typert-registry";
 import { PiAiAdapter } from "@deepseek-ai/dsh-llm-pi-ai";
 import { createProvider } from "@earendil-works/pi-ai/models";
-import Engine from "../lib/compaction.js";
+import Engine, { nativePressure } from "../lib/compaction.js";
 import { bindPreferences } from "../lib/compaction-preferences.js";
 import { registerUserWords, userWords, messageCounts, composeUserWords, USER_WORDS_SOURCE, USER_WORDS_MAX_CHARS } from "../lib/user-words.js";
 
@@ -92,7 +92,7 @@ const provider = createProvider({ id: target.provider, baseUrl: model.baseUrl, m
 		// Native compaction asks for a checkpoint as many times as it needs; answer those itself.
 		const last = context.messages.at(-1)?.content;
 		const lastText = typeof last === "string" ? last : (last ?? []).map(block => block.text ?? "").join("");
-		const summary = lastText.startsWith("You are now acting as a compaction engine");
+		const summary = lastText.includes("CONTEXT CHECKPOINT COMPACTION") || lastText.startsWith("You are now acting as a compaction engine");
 		const plan = summary ? { text: "Summary: the user wants applications filled in." } : plans.shift(); assert(plan, "unexpected model request");
 		if (!summary) calls.push({ plan, context, options });
 		return { async *[Symbol.asyncIterator]() {
@@ -126,7 +126,7 @@ try {
 	ctx.reflect.provide("fs", {}); ctx.reflect.provide("remoteAccess", { allows: () => true });
 	ctx.reflect.provide("typertGateway", { getPendingRemoteEvents: () => [] });
 	ctx.reflect.provide("workspaceRegistry", { archivedSessionIds: [], pinnedSessionIds: [], list: () => [] });
-	await mount(Engine, { thresholdRatio: .9, headroomTokens: 4096, maxTokens: 16384 });
+	await mount(Engine, { thresholdRatio: nativePressure ? .7 : .9, headroomTokens: 4096, maxTokens: 16384 });
 	await mount(Loop); await mount(SessionController);
 	registerUserWords(ctx);
 	registerTaskQuality(ctx, appendPluginRecord);

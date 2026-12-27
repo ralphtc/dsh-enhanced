@@ -15,7 +15,7 @@ function store(initial) {
 }
 const React = { createContext: value => ({ value }), memo: value => value, forwardRef: value => value,
 	useRef: value => ({ current: value }), useState: value => [typeof value === "function" ? value() : value, () => {}],
-	useMemo: fn => fn(), useCallback: fn => fn, useEffect() {},
+	useMemo: fn => fn(), useCallback: fn => fn, useEffect() {}, useImperativeHandle() {},
 	useSyncExternalStore(subscribe, snapshot) { subscribe(() => {}); return snapshot(); } };
 const primitives = { formatQuoteText: text => text.split("\n").map(line => "> " + line).join("\n") };
 const dependencies = { react: React, "react-dom": {}, "@deepseek-ai/dsh-client-ui-primitives/client": primitives,

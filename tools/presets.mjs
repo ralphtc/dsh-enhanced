@@ -23,6 +23,7 @@ function one(rows, id, name) {
   }
   return matches[0];
 }
+const nativePressure = Boolean((await import(pathToFileURL(host.resolve("@deepseek-ai/dsh-compaction-basic")).href)).BasicCompactionEngine.Config?.dict?.maxPressureFailures);
 const result = selected.map(id => {
   const path = host.resolve("@deepseek-ai/dsh-web-app/presets/" + id + ".patch.yml");
   const doc = parseEntryYaml(readFileSync(path, "utf8"));
@@ -34,7 +35,9 @@ const result = selected.map(id => {
   const engine = one(group.config, "compaction-basic", "@deepseek-ai/dsh-compaction-basic");
   engine.name = "dsh-enhanced/compaction";
   if (legacy) {
-    engine.config = { ...engine.config, thresholdRatio: 0.9, headroomTokens: 4096, maxTokens: 16384, smart: true };
+    engine.config = nativePressure
+      ? { ...engine.config, maxTokens: 16384 }
+      : { ...engine.config, thresholdRatio: 0.9, headroomTokens: 4096, maxTokens: 16384, smart: true };
     for (const [tool, settings] of [
       ["tool-ask-user", { mode: "timed" }],
       ["tool-web", { fetchTimeoutMs: 90000, fetchMaxOutputChars: 40000 }]

@@ -75,7 +75,7 @@ try {
 	assert.deepEqual(warnings, []);
 
 	const chatWorkspace = ctx.workspaceRegistry.list().find(workspace => workspace.title === CHAT_TITLE);
-	assert(chatWorkspace && state.isChatPath(chatWorkspace.path) && state.workspaceId === chatWorkspace.id, "the Chat folder is registered as the Chat workspace");
+	assert(chatWorkspace && state.isChatPath(chatWorkspace.path ?? ctx.workspaceRegistry.environments.mainDirectory(chatWorkspace.defaultEnvironmentId)) && state.workspaceId === chatWorkspace.id, "the Chat folder is registered as the Chat workspace");
 	assert.equal(ctx.permissionPresets.current(before), "read-only", "a Chat session that existed before is pinned too");
 	const chat = await createSession(ctx, "chat", { meta: { cwd: chatHome } });
 	const other = await createSession(ctx, "work", { meta: { cwd: work } });

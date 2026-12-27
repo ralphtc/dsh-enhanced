@@ -39,6 +39,11 @@ try {
      return {agent,dispose(){return closing??=(async()=>{ await scope.sessions.flush(session); detachAgent(); detachSession(); await data.close(); })();}};
    }
    scope.agents.setFactory({
+     async start(owner, request) {
+       if (request.kind==='create') return this.createAgent(owner,request);
+       if (request.kind==='data') return this.createFromData(owner,request.data,request);
+       throw Error('unexpected start');
+     },
      async createAgent(_owner, options){ return publish(await scope.sessionData.create(buildSessionHeader(options.sessionId,options.meta)),'create'); },
      async createFromData(_owner, data, options){ return publish(data,options.mode); },
      async resume(){throw Error('unused')}});
@@ -74,7 +79,7 @@ try {
  const running=new Set(['native-busy']), stopped=[];
  await mount({name:'fixture-activity',apply(scope){
    scope.on('workspace/session-activity',async({sessionId},next)=>{ const rest=await next(); return running.has(sessionId)?[{kind:'job',items:[{id:'job-1',label:'npm run dev'}]},...rest]:rest; });
-   scope.on('workspace/session-stop',({sessionId})=>{ stopped.push(sessionId); running.delete(sessionId); });
+   scope.on('workspace/session-stop',({sessionId,sessionIds})=>{ for (const id of sessionIds ?? [sessionId]) { stopped.push(id); running.delete(id); } });
  }});
  const busy=await ctx.agents.create({sessionId:'native-busy',meta:{cwd:home}});
  await ctx.sessions.flush(busy.agent.session);

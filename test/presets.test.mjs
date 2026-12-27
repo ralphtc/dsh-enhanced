@@ -33,7 +33,11 @@ test("legacy tuning requires an explicit switch", () => {
   const plugins = parseEntryYaml(result.stdout)[0].config.plugins;
   assert.equal(plugins.find(p => p.id === "tool-web").config.fetchTimeoutMs, 90000);
   assert.equal(plugins.find(p => p.id === "tool-ask-user").config.mode, "timed");
-  assert.equal(plugins.find(p => p.id === "compaction").config[0].config.maxTokens, 16384);
+  const config = plugins.find(p => p.id === "compaction").config[0].config;
+  assert.equal(config.maxTokens, 16384);
+  const modern = !!require("@deepseek-ai/dsh-compaction-basic").BasicCompactionEngine.Config.dict.maxPressureFailures;
+  assert.equal(config.smart, modern ? undefined : true);
+  assert.equal(config.headroomTokens, modern ? undefined : 4096);
 });
 test("no output for missing, unsafe or duplicate preset names", () => {
   for (const args of [[], ["standard", "standard"], ["../standard"], ["--all"], ["--legacy"]]) {
