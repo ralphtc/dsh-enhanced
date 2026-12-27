@@ -1329,6 +1329,17 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
       textOf(stock.tree).includes("No Enhanced compaction preset is currently loaded.") &&
       !textOf(stock.tree).includes("Using the profile ceiling:"));
     stock.dispose();
+    // A host that schedules compaction itself has nothing to set here.
+    accepted = { ...accepted, nativePressure: true };
+    const native = mount(View, { t });
+    check("compaction: nothing shows before the host has answered", native.tree === null);
+    await drain(); native.render();
+    check("compaction: the section stays hidden where DSH schedules compaction", native.tree === null);
+    native.dispose();
+    globalThis.fetch = async () => { throw new Error("fixture offline"); };
+    const offline = mount(View, { t }); await drain(); offline.render();
+    check("compaction: a failed load is reported instead of hidden", !!findEl(offline.tree, el => el.props?.role === "alert"));
+    offline.dispose();
   } finally { globalThis.fetch = originalFetch; }
 }
 // Continuation settings and composer registration. The native DOM adapter
