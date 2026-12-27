@@ -136,7 +136,7 @@ Expand **Advanced settings** for detailed controls. Disabling a parent feature c
 | `tasks` | On | Include goals, to-dos and pinned session criteria |
 | `evidence` | On | Track observed file edits and check outcomes |
 | `restore` | On | Restore task status after compaction |
-| `adaptiveRestore` | On | Spend spare context on longer user messages. Off uses shorter excerpts |
+| `adaptiveRestore` | On | Spend spare context on longer user messages. Short messages stay whole and long ones share the remaining space. Off uses shorter excerpts |
 | `integrity` | On | Review pinned requirements and error evidence after compaction |
 | `reminders` | On | Review progress at milestones |
 | `completionReview` | On | Give one final reminder about unresolved checks |

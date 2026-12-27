@@ -73,6 +73,17 @@ assert(bounded.includes("(1 earliest messages omitted for length.)") && !bounded
 	assert.match(long.content[0].text, /Messages with a middle section omitted: 1/);
 	assert.doesNotMatch(long.content[0].text, /verbatim|authoritative record/);
 	assert.equal(composeUserWords(fake(["a".repeat(600),"b".repeat(600),"c".repeat(600)], []),1300).source.summary, "Restored 2 earlier messages after compaction");
+	// Large pastes share the space. The short rule from the start of the chat stays whole.
+	const pastes = Array.from({ length: 13 }, (_, i) => "Part " + i + " " + "p".repeat(100000));
+	const shared = composeUserWords(fake(["Finish every reply with DONE.", ...pastes, "Use tabs."], [])).content[0].text;
+	assert(shared.includes("UTC] Finish every reply with DONE.\n") && shared.includes("UTC] Use tabs."));
+	assert.doesNotMatch(shared, /omitted for length/); assert.match(shared, /Messages with a middle section omitted: 13\./);
+	for (let i = 0; i < 13; i++) assert(shared.includes("] Part " + i + " p"));
+	assert(shared.length <= USER_WORDS_MAX_CHARS + 400 && shared.length > USER_WORDS_MAX_CHARS * .9);
+	// Too many to share: the newest stay and the note says how many are missing.
+	const crowd = composeUserWords(fake(Array.from({ length: 60 }, (_, i) => "Item " + i + " " + "q".repeat(3000)), [])).content[0].text;
+	assert.match(crowd, /\(\d+ earliest messages omitted for length\.\)/); assert(crowd.includes("] Item 59 ") && !crowd.includes("] Item 0 "));
+	assert(crowd.length <= USER_WORDS_MAX_CHARS + 400);
 	const variants = ["A","a","x  y","x y"];
 	assert.match(messageCounts(fake(variants,[])), /No exact text repeats/);
 	const repeats = Array.from({length:7}, (_,i) => "sample " + i);
