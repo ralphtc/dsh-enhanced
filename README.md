@@ -39,7 +39,7 @@ Open **Settings → General → [Enhanced features](docs/SETTINGS.md#enhanced-fe
 
 In **Settings → General**, adjust continuation, screenshot history, task reminders and checks. Use **Settings → Recycle Bin** to restore a conversation and **Settings → DSH controls** for server actions.
 
-DSH 0.4 handles compaction timing natively. Fresh installs keep the host’s presets. [Smart Compaction](docs/INSTALL.md#smart-compaction) needs a participating preset. Automatic continuation, result recall and optional llama-swap management start off. If an older version supplied custom presets, read the [upgrade guide](docs/INSTALL.md#upgrade-and-remove) first.
+DSH 0.4 handles compaction timing natively. Fresh installs keep the host’s presets. [Earlier checkpoints](docs/INSTALL.md#earlier-checkpoints-on-dsh-04) are optional for presets where long inputs leave little room for a summary. Automatic continuation, result recall and optional llama-swap management start off. If an older version supplied custom presets, read the [upgrade guide](docs/INSTALL.md#upgrade-and-remove) first.
 
 [See the interface and media switches](media/screens/features.png) · [See the context and tool controls](media/screens/tools.png)
 

@@ -12,8 +12,8 @@ These preferences use DSH storage and apply to the host profile. Chat list filte
 | Continue after output limit (`autoContinue`) | Off | Let an eligible reply start another turn after reaching the output cap |
 | Continuation limit (`maxContinuations`) | 2 | Allow 1–5 automatic continuations |
 | Continuation notices (`showNotices`) | Off | Keep continuation messages visible in the interface |
-| Smart compaction (`enabled`) | On for configured engines | Use adaptive scheduling in [participating presets](INSTALL.md#smart-compaction). Turning it off restores stock scheduling |
-| Compaction ceiling (`ceilingPercent`) | Profile value | Set a whole percent up to 95. The lower bound starts at 50 and reflects loaded profile thresholds. Each policy keeps its own minimum. Reset to follow profile values |
+| Smart compaction (`enabled`) | On for configured engines | On DSH 0.3, use adaptive scheduling in [participating presets](INSTALL.md#smart-compaction). Turning it off restores stock scheduling |
+| Compaction ceiling (`ceilingPercent`) | Profile value | On DSH 0.3, set a whole percent up to 95. The lower bound starts at 50 and reflects loaded profile thresholds. Each policy keeps its own minimum. Reset to follow profile values |
 
 ### Enhanced features
 
@@ -63,7 +63,7 @@ Open **Settings → Models → Agent limits**. Every model has a switch and, whi
 
 DSH’s own limit under **Plugins → Subagent** always applies as well. That page counts subagents only, so its 8 appears here as 9.
 
-The setting of the model that starts a subagent counts, whichever model the subagent uses. At the maximum, a further start is refused with the numbers. Agents of a workflow wait for a free place instead. Lowering a maximum lets running subagents finish. `/review` and other actions you start yourself are not limited by it.
+The setting of the model that starts a subagent counts, whichever model the subagent uses. At the maximum, a further start is refused with the numbers. On hosts with the legacy workflow tool, workflow agents wait for a free place. Lowering a maximum lets running subagents finish. `/review` and other actions you start yourself are not limited by it.
 
 DSH’s delegation instructions already state a limit. Once any model has a setting, a new or compacted chat states the maximum of its own model there instead, with nothing added. After a model switch or a changed setting, the agent gets one line with the new number. Neither gives advice on whether to use subagents. DSH’s own instructions do encourage independent work in parallel.
 
@@ -197,7 +197,9 @@ This integration is for a local llama-swap service. Enable it only for models wh
 
 The integration defaults to disabled, no owned models and no acknowledgement. The default URL uses IPv4 loopback on port 8080. Only plain HTTP loopback origins without credentials, paths, queries or fragments are accepted. Use the exact DSH provider name and up to 128 explicit model IDs. The idle interval is 30–86,400 seconds. While enabled, Enhanced queries `/running` and can post an unload request for an owned model after the idle interval. Incoming provider work waits for pending unload operations. Disable this integration and restore backend timeouts if you return control to the service.
 
-### Smart engine options
+### Smart engine options on DSH 0.3
+
+DSH 0.4 manages timing and output space. Enhanced hides the scheduling controls and preserves stored 0.3 preferences for rollback. The native preset’s `maxTokens` here limits the checkpoint summary only.
 
 These fields belong inside the preset’s `compaction-basic` entry after [activation](INSTALL.md#smart-compaction). Omitted values follow the engine defaults. `smart: false` disables the adaptive scheduler in that preset.
 

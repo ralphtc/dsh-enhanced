@@ -46,3 +46,22 @@ test("no output for missing, unsafe or duplicate preset names", () => {
     assert.equal(result.stdout, "");
   }
 });
+test("earlier checkpoints are optional, native and independent of tool tuning", () => {
+  const modern = !!require("@deepseek-ai/dsh-compaction-basic").BasicCompactionEngine.Config.dict.maxPressureFailures;
+  for (const flags of [[], ["--legacy"]]) {
+    const result = run("--early-compaction", ...flags, ...ids);
+    if (!modern) {
+      assert.equal(result.status, 2);
+      assert.equal(result.stdout, "");
+      continue;
+    }
+    assert.equal(result.status, 0, result.stderr);
+    const baseline = parseEntryYaml(run(...flags, ...ids).stdout);
+    for (const row of baseline) {
+      const engine = row.config.plugins.find(p => p.id === "compaction").config.find(p => p.id === "compaction-basic");
+      engine.config = { ...engine.config, thresholdRatio: 0.75, retainTail: true };
+    }
+    assert.deepEqual(parseEntryYaml(result.stdout), baseline);
+  }
+  assert.equal(run("--early-compaction", "--early-compaction", "standard").status, 2);
+});

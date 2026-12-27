@@ -7,10 +7,11 @@ import { pathToFileURL } from "node:url";
 const names = ["standard", "chat", "ptc", "minimal", "cordis"];
 const args = process.argv.slice(2);
 const legacy = args.includes("--legacy");
-const selected = args.filter(arg => arg !== "--legacy");
+const early = args.includes("--early-compaction");
+const selected = args.filter(arg => arg !== "--legacy" && arg !== "--early-compaction");
 if (!process.env.DSH_INSTALL_DIR || !selected.length || new Set(args).size !== args.length ||
     selected.some(id => !names.includes(id))) {
-  console.error("Set DSH_INSTALL_DIR and select one or more stock presets.\nUsage: node tools/presets.mjs [--legacy] standard chat ptc minimal cordis");
+  console.error("Set DSH_INSTALL_DIR and select one or more stock presets.\nUsage: node tools/presets.mjs [--legacy] [--early-compaction] standard chat ptc minimal cordis");
   process.exit(2);
 }
 const host = createRequire(resolve(process.env.DSH_INSTALL_DIR, "package.json"));
@@ -24,6 +25,10 @@ function one(rows, id, name) {
   return matches[0];
 }
 const nativePressure = Boolean((await import(pathToFileURL(host.resolve("@deepseek-ai/dsh-compaction-basic")).href)).BasicCompactionEngine.Config?.dict?.maxPressureFailures);
+if (early && !nativePressure) {
+  console.error("--early-compaction requires a host with native pressure scheduling.");
+  process.exit(2);
+}
 const result = selected.map(id => {
   const path = host.resolve("@deepseek-ai/dsh-web-app/presets/" + id + ".patch.yml");
   const doc = parseEntryYaml(readFileSync(path, "utf8"));
@@ -46,6 +51,10 @@ const result = selected.map(id => {
       const item = one(plugins, tool, "@deepseek-ai/dsh-" + tool);
       item.config = { ...item.config, ...settings };
     }
+  }
+  if (early) {
+    // Keep recent turns outside the summary request when a large step crosses the trigger.
+    engine.config = { ...engine.config, thresholdRatio: 0.75, retainTail: true };
   }
   return { id: row.id, config: row.config };
 });
