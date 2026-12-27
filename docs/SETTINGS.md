@@ -59,7 +59,7 @@ Open **Settings → Models → Agent limits**. Every model has a switch and, whi
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Switch (`enabled`) | On | Turn off to let this model work alone. The tools that start subagents are hidden from it and any start is refused |
-| Maximum (`max`) | DSH limit | Agents that can run at once in one chat. The main agent counts as one, so a maximum of 3 leaves room for 2 subagents |
+| Maximum (`max`) | DSH limit | Agents that can run at once in one chat. The main agent counts as one, so a maximum of 3 leaves room for 2 subagents. A maximum of 1 leaves only the main agent, the same as turning the model off |
 
 DSH’s own limit under **Plugins → Subagent** always applies as well. That page counts subagents only, so its 8 appears here as 9.
 
@@ -67,7 +67,7 @@ The setting of the model that starts a subagent counts, whichever model the suba
 
 DSH’s delegation instructions already state a limit. Once any model has a setting, a new or compacted chat states the maximum of its own model there instead, with nothing added. After a model switch or a changed setting, the agent gets one line with the new number. Neither gives advice on whether to use subagents. DSH’s own instructions do encourage independent work in parallel.
 
-Turning a model off or on in a chat changes its tool list, so a local model may read that chat again once. Turning it back on also makes DSH repeat its delegation instructions.
+Turning a model off or setting its maximum to 1 removes the tools that start subagents, so a local model may read that chat again once. The same goes for giving them back, which also makes DSH repeat its delegation instructions.
 
 ### Agent work
 

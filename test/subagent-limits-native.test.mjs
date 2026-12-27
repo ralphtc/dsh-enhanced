@@ -113,16 +113,21 @@ try {
 	// A model without its own setting is still told its number after a switch.
 	fresh.agent.model.select(B); await greet(); assert.equal(told().at(-1), "Maximum number of agents running at once with the current model, including the main agent: 9."); assert.equal(advice().length, 1);
 	fresh.agent.model.select(A); await greet(); await greet(); assert.equal(told().at(-1), "Maximum number of agents running at once with the current model, including the main agent: 4."); assert.equal(told().length, 2); assert.equal(requests.at(-1).system, numbered);
-	// A model that is off gets no tools, no delegation advice and no line in a new chat.
-	await set(B, false, null);
-	const alone = await ctx.agents.create({ sessionId: "limit-alone", cwd: work, sessionMeta: { cwd: work }, agentOptions: { ...B, maxTokens: 32768 } }); handles.push(alone);
-	alone.agent.followup(createUserMessage({ source: { kind: "user" }, content: [{ type: "text", text: "go" }] })); await alone.agent.whenIdle();
-	assert.deepEqual(told(), []); assert.equal(advice().length, 0); assert.deepEqual(requests.at(-1).tools.filter(name => /subagent|workflow/.test(name)), []);
+	// A model that is off, or on with a maximum of 1, gets no tools, no delegation advice and no line in a new chat.
+	for (const [sessionId, enabled, max] of [["limit-alone", false, null], ["limit-one", true, 1]]) {
+		await set(B, enabled, max);
+		const alone = await ctx.agents.create({ sessionId, cwd: work, sessionMeta: { cwd: work }, agentOptions: { ...B, maxTokens: 32768 } }); handles.push(alone);
+		alone.agent.followup(createUserMessage({ source: { kind: "user" }, content: [{ type: "text", text: "go" }] })); await alone.agent.whenIdle();
+		assert.deepEqual(told(), []); assert.equal(advice().length, 0); assert.deepEqual(requests.at(-1).tools.filter(name => /subagent|workflow/.test(name)), []);
+	}
 	// The other model has its own number, and the switch itself brings it.
 	await set(B, false, null); agent.model.select(B); await turn("ok");
 	assert.equal(requests.at(-1).model, "model-b"); assert.equal(told().at(-1), "Maximum number of agents running at once with the current model, including the main agent: 1.");
 	assert.deepEqual(requests.at(-1).tools.filter(name => /subagent|workflow/.test(name)), []);
-	const refused = results(await turn(spawn(1), workflow(1))); assert.equal(refused.length, 2); assert.equal(children().length, 0); assert.ok(refused.every(text => /Not started|[Uu]nknown|not available/.test(text)), refused.join("\n"));
+	for (const [enabled, max] of [[true, 1], [false, null]]) { // Off and a maximum of 1 both refuse a start the model tries anyway.
+		await set(B, enabled, max); await turn("ok"); assert.deepEqual(requests.at(-1).tools.filter(name => /subagent|workflow/.test(name)), []);
+		const refused = results(await turn(spawn(1), workflow(1))); assert.equal(refused.length, 2); assert.equal(children().length, 0); assert.ok(refused.every(text => /Not started|[Uu]nknown|not available/.test(text)), refused.join("\n"));
+	}
 	agent.model.select(A); await turn("ok");
 	assert.equal(told().at(-1), "Maximum number of agents running at once with the current model, including the main agent: 4."); assert.ok(requests.at(-1).tools.includes("subagent") && requests.at(-1).tools.includes("workflow"));
 	console.log("PASS a model switch and a changed setting both reach the agent");
@@ -167,7 +172,7 @@ try {
 
 	// Route rules, reset, and a clean unload.
 	assert.equal((await fetch(url)).status, 401);
-	for (const body of [{ ...A, enabled: true, max: 0 }, { ...A, enabled: true, max: 1 }, { ...A, enabled: true, max: 1.5 }, { ...A, enabled: true }, { ...A, enabled: true, max: 2, extra: 1 }]) assert.equal((await fetch(url, { method: "POST", headers, body: JSON.stringify(body) })).status, 400);
+	for (const body of [{ ...A, enabled: true, max: 0 }, { ...A, enabled: true, max: 1.5 }, { ...A, enabled: true }, { ...A, enabled: true, max: 2, extra: 1 }]) assert.equal((await fetch(url, { method: "POST", headers, body: JSON.stringify(body) })).status, 400);
 	assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "x-dsh-enhanced": "0" }, body: "{}" })).status, 403);
 	assert.deepEqual((await get()).saved, [{ ...B, enabled: false, max: null }, { ...A, enabled: false, max: null }]);
 	await mounted.dispose(); assert.ok(ctx.tools.getAll(agent).some(tool => tool.name === "subagent"), "unloading gives the tools back");

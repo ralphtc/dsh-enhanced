@@ -1247,7 +1247,7 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     check("agent limits: unset models are on with DSH's limit", allow("One").props.checked && allow("Two").props.checked && shown("One").includes("DSH limit (9)"), shown("One"));
     check("agent limits: a saved model that is unavailable keeps its setting, with DSH's limit named", !!allow("old-model") && shown("old-model").includes("12 (DSH allows 9)"), shown("old-model"));
     const choices = findEl(card.tree, el => el.props?.items && el.props.anchor?.props?.["aria-label"] === t("max", { model: "One" })).props.items.map(item => item.label);
-    check("agent limits: the choices count the main agent, so they start at 2", choices.join() === "DSH limit (9),2,3,4,5,6,7,8,9", choices);
+    check("agent limits: the choices count the main agent, so 1 means it works alone", choices.join() === "DSH limit (9),1 (main agent only),2,3,4,5,6,7,8,9", choices);
     const menu = findEl(card.tree, el => el.props?.items && el.props.anchor?.props?.["aria-label"] === t("max", { model: "One" })) ?? null, pick = amount("One");
     if (menu) menu.props.onSelect("3"); else pick.props.onChange(3);
     await drain(); card.render();

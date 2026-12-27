@@ -58,7 +58,7 @@ For example, enter `/checks add unit npm test`. Have the agent read the relevant
 
 ### Agent limits per model
 
-Under **Settings → Models**, choose which models may use subagents and how many agents can run at once, counting the main agent. The agent learns the number for its current model, and again when you switch models or change the setting. See [Agent limits](SETTINGS.md#agent-limits).
+Under **Settings → Models**, choose which models may use subagents and how many agents can run at once, counting the main agent. A maximum of 1 keeps a model from starting subagents. The agent learns the number for its current model, and again when you switch models or change the setting. See [Agent limits](SETTINGS.md#agent-limits).
 
 ### Undo the changes of one turn
 
