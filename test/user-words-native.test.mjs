@@ -80,6 +80,29 @@ assert(bounded.includes("(1 earliest messages omitted for length.)") && !bounded
 	assert.match(summary, /Distinct texts repeated: 7\. Additional occurrences: 8/);
 	assert.doesNotMatch(summary,/sample|only these/);
 }
+{
+	// DSH can quote recent messages inside its checkpoint. Exact quotes stay in view.
+	const said = (seq, text) => ({ seq, type: "user/message", data: { source: { kind: "user" }, content: [{ type: "text", text }] } });
+	const checkpoint = (seq, quote) => ({ seq, type: "user/message", data: { source: { kind: "compact-checkpoint" }, content: [
+		{ type: "text", text: "Checkpoint.\n\n<summary>" }, { type: "text", text: "Work so far." },
+		{ type: "text", text: "</summary>\n\n<recent-messages>\n" + quote + "\n</recent-messages>" }] } });
+	const session = (events, nodes) => ({ seq: events.length, eventAt: seq => events[seq], surface: { nodes } });
+	const events = [said(0, "Use metric units."), said(1, "Keep the header"), said(2, "Look at this"),
+		checkpoint(3, "[User] Keep the header\n\n[Assistant] Sure.\n\n[User] Look at this\n[image: a.png]")];
+	const partial = composeUserWords(session(events, [3])).content[0].text;
+	assert(partial.includes("Use metric units.") && !partial.includes("Keep the header") && !partial.includes("Look at this"));
+	assert.equal(composeUserWords(session([events[1], events[2], { ...events[3], seq: 2 }].map((event, seq) => ({ ...event, seq })), [2])), undefined);
+	// Once that checkpoint is itself replaced, its quotes are gone and the words return.
+	const later = composeUserWords(session([...events, checkpoint(4, "[Assistant] Done.")], [4])).content[0].text;
+	for (const text of ["Use metric units.", "Keep the header", "Look at this"]) assert(later.includes(text));
+	// A longer message that merely starts the same is a different message.
+	const longer = [said(0, "Keep the header"), checkpoint(1, "[User] Keep the header out of the export.")];
+	assert.match(composeUserWords(session(longer, [1])).content[0].text, /Keep the header/);
+	// The same tags typed by the user are the user's words, not a checkpoint.
+	const typed = [said(0, "Alpha rule"), said(1, "<recent-messages>\n[User] Alpha rule\n</recent-messages>")];
+	assert.match(composeUserWords(session(typed, [1])).content[0].text, /Alpha rule/);
+}
+console.log("PASS words still quoted in a visible checkpoint are not restored a second time");
 console.log("PASS only the user's own text and typed answers are kept, oldest first out when over the bound, each message clipped");
 
 const target = { provider: "user-words-fixture", model: "local-oracle" };
@@ -155,6 +178,7 @@ try {
 	const first = await compactAndAsk("Fill in the next form.", "Filled with Native for every language.");
 	assert.equal(sent(first).split(rule).length - 1, 1);
 	const restored = events(agent).filter(e => e.type === "user/message" && e.data.source.kind === USER_WORDS_SOURCE);
+	for (const asked of ["Build a substantial history", "Keep going"]) assert.equal(sent(first).split(asked).length - 1, 1, asked + " reaches the model once");
 	assert.equal(restored.length, 1); assert(restored[0].data.content[0].text.length <= USER_WORDS_MAX_CHARS + 400);
 	plans.push({ text: "Next one done." }); agent.followup(user("And the next.")); await settle(agent);
 	assert.equal(events(agent).filter(e => e.type === "user/message" && e.data.source.kind === USER_WORDS_SOURCE).length, 1);
