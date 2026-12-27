@@ -10,7 +10,7 @@ Install on a trusted [DSH Web host](../README.md#compatibility). The plugin uses
 2. Use **Plugins → Add plugin** with the host-side archive path, or use the following command. Choose one method.
 
    ```sh
-   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.7.tgz" --offline --ignore-scripts
+   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.8.tgz" --offline --ignore-scripts
    ```
 
 3. Run `dsh web --dump-config` locally. Expect a single `id: dsh-enhanced` row. Avoid sharing complete configuration dumps.
@@ -18,7 +18,17 @@ Install on a trusted [DSH Web host](../README.md#compatibility). The plugin uses
 
 If the host needs a package manager or missing dependencies, prepare them first. Python 3 and Bash support extra parse checks. Sharp enables image transforms. FFmpeg is optional for media previews. The Recycle Bin requires DSH’s local JSONL session store. Other storage backends and service supervisors should be evaluated in a disposable profile.
 
-## Upgrading to RC.7
+## Upgrading to RC.8
+
+RC.8 runs on DSH 0.3 and 0.4. RC.7 was made for DSH 0.3. **If you plan to move to DSH 0.4, install RC.8 first, then upgrade DSH.**
+
+On DSH 0.4, DSH itself decides when to compact, so the Smart Compaction switch and ceiling are hidden there. Your saved values stay in place for a rollback.
+
+**Preset overrides made on DSH 0.3 have to be generated again.** Look for rows such as `preset-standard` in your profile’s `cordis.patch.yml`. When DSH 0.4 is installed, run the [preset helper](#smart-compaction) against it, replace those rows and then restart DSH. Old `standard` and `cordis` rows name workflow modules that 0.4 removed, so new conversations in those modes fail with `agent-preset/invalid`. Old rows of other presets still start, but miss what 0.4 changed. Profiles without overrides need no change.
+
+**Settings → Models** now offers a maximum of 1, which keeps a model from starting subagents. Existing limits stay as they are.
+
+### From RC.6 or earlier
 
 **Settings → General → Agent work** controls turn undo, project checks, edit hints, the completion sound and `/review`. These features start enabled. Use a trusted project for the first run. Project checks can run local tools and read project configuration. Undo can keep local copies of uncommitted files, including sensitive material, for up to seven days and 2 GB by default. Review [storage and permissions](PRIVACY.md) before opening a workspace.
 
@@ -28,7 +38,7 @@ For an upgrade, retain the previous archive and back up the profile. After resta
 
 ## Smart Compaction
 
-On DSH 0.4, DSH schedules checkpoints, sizes the summary and handles context pressure. The old Smart Compaction switch and ceiling are hidden. Saved 0.3 settings remain available for rollback. The Enhanced engine tracks manual jobs, supplies message counts and can retry a truncated checkpoint once. Rebuild old preset overrides from the installed host before upgrading. In particular, 0.4 removed the workflow modules and changed tool registration. The optional `--legacy` switch preserves timed questions, web fetch limits and a 16,384 token summary cap on this host.
+On DSH 0.4, DSH schedules checkpoints, sizes the summary and handles context pressure. The old Smart Compaction switch and ceiling are hidden. Saved 0.3 settings remain available for rollback. The Enhanced engine tracks manual jobs, supplies message counts and can retry a truncated checkpoint once. Preset overrides made on 0.3 have to be [generated again](#upgrading-to-rc8), because 0.4 removed the workflow modules and changed tool registration. The optional `--legacy` switch preserves timed questions, web fetch limits and a 16,384 token summary cap on this host.
 
 ### Native compaction options on DSH 0.4
 
