@@ -30,11 +30,9 @@ For an upgrade, retain the previous archive and back up the profile. After resta
 
 On DSH 0.4, DSH schedules checkpoints, sizes the summary and handles context pressure. The old Smart Compaction switch and ceiling are hidden. Saved 0.3 settings remain available for rollback. The Enhanced engine tracks manual jobs, supplies message counts and can retry a truncated checkpoint once. Rebuild old preset overrides from the installed host before upgrading. In particular, 0.4 removed the workflow modules and changed tool registration. The optional `--legacy` switch preserves timed questions, web fetch limits and a 16,384 token summary cap on this host.
 
-### Earlier checkpoints on DSH 0.4
+### Native compaction options on DSH 0.4
 
-If long conversations leave too little room for a reply or a summary, add `--early-compaction` to the preset generator command. It sets the native `thresholdRatio` to 0.75 and `retainTail` to true. DSH can then summarize earlier and keep recent messages verbatim outside the summary request. This leaves more room when the provider and the harness estimate input size differently. It can also mean more frequent checkpoints. A single oversized input can still exceed the window.
-
-Use the flag alone to keep native tool settings, or combine it with `--legacy` to preserve that tuning. Without the flag the helper keeps the host’s native timing on DSH 0.4. Inspect the generated rows before merging. The helper never edits an active profile.
+DSH owns when to compact and how much recent conversation to keep. Set `thresholdRatio`, `retainTail` and the other native options in the preset’s `compaction-basic` entry. Enhanced passes them through unchanged. The preset helper copies the stock values from your installation and never changes timing or retention on this host.
 
 ### DSH 0.3 scheduling
 
