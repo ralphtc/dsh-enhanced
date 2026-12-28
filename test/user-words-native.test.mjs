@@ -1,4 +1,5 @@
 import { appendPluginRecord } from "@deepseek-ai/dsh-session-store";
+import { bindUiPreferences } from "../lib/ui-preferences.js";
 import { registerTaskQuality } from "../lib/task-quality.js";
 // Real native loop, compaction and adapter; inference is a deterministic in-memory oracle.
 // Never contacts a model, host session, sensor, or GPU.
@@ -110,6 +111,11 @@ assert(bounded.includes("(1 earliest messages omitted for length.)") && !bounded
 	const longer = [said(0, "Keep the header"), checkpoint(1, "[User] Keep the header out of the export.")];
 	assert.match(composeUserWords(session(longer, [1])).content[0].text, /Keep the header/);
 	// The same tags typed by the user are the user's words, not a checkpoint.
+	for (const kind of ["runtime-context", "agent-instructions", "other-plugin", undefined]) {
+		const sample = checkpoint(1, "[User] Alpha rule");
+		sample.data.source = { kind };
+		assert.match(composeUserWords(session([said(0, "Alpha rule"), sample], [1])).content[0].text, /Alpha rule/);
+	}
 	const typed = [said(0, "Alpha rule"), said(1, "<recent-messages>\n[User] Alpha rule\n</recent-messages>")];
 	assert.match(composeUserWords(session(typed, [1])).content[0].text, /Alpha rule/);
 }
@@ -204,6 +210,28 @@ try {
 	assert.equal(sent(second).split(rule).length - 1, 1);
 	assert.equal(sent(second).split("The user's own messages from earlier").length - 1, 1);
 	console.log("PASS a later compaction restores the words again from the log, never nesting an earlier restore inside the new one");
+
+	const correction = "Correction: keep the language fields empty.";
+	assert.equal((await criteria(" set Keep the new layout")).kind, "success");
+	plans.push({ text: "Noted." }); agent.followup(user(correction)); await settle(agent);
+	for (let i=0; i<5; i++) {
+		const text = sent(await compactAndAsk("Continue section "+i, "Section done."));
+		for (const marker of [rule, correction, "Keep the new layout", "The user's own messages from earlier"])
+			assert.equal(text.split(marker).length-1, 1, marker);
+		assert.doesNotMatch(text, /Preserve the footer|External assets/);
+	}
+	const disable = bindUiPreferences({
+		read: () => ({ quality:{tasks:false, evidence:false, restore:false, reminders:false} }),
+		readFeatures: () => ({ restoreMessages:false })
+	});
+	try {
+		const before = agent.session.seq;
+		await compactAndAsk("Continue with reminders disabled", "Done.");
+		const notices = events(agent).slice(before).filter(e => e.type === "user/message" &&
+			[USER_WORDS_SOURCE, "dsh-enhanced-task-review"].includes(e.data.source.kind));
+		assert.equal(notices.length, 0);
+	} finally { disable(); }
+	console.log("PASS eight native cycles respect corrections, pin replacement and disabled reminders");
 } finally {
 	unbind(); for (const handle of handles.reverse()) await handle.dispose(); for (const fiber of fibers.reverse()) await fiber.dispose();
 }

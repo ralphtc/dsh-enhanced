@@ -40,6 +40,8 @@ Open **Settings → Recycle Bin** to search by title and review deletion and exp
 | `/review changes` · `/review branch` · `/review commit` | Choose what to review. Add a focus after it if you like |
 | `/verify status` | Display recorded evidence and applicable suggestions without requesting a new run |
 
+A command such as `npm test --if-present` or `vitest run --passWithNoTests` can exit successfully without running any tests. Enhanced marks that exit as partial evidence, even with a declared file scope. Run a required check to confirm the result.
+
 For example, enter `/checks add unit npm test`. Have the agent read the relevant files and run `/artifacts` to see their exact paths. If the report lists `src/export.js` and `test/export.test.js`, enter `/checks scope unit ["src/export.js","test/export.test.js"]`. If the report lists absolute paths, use those instead. A warning about missing or unobserved paths means the scope was saved but coverage may remain unknown. Ask the agent to run the command after setting the scope. Select its result in **Verification** and use its actual number with `/criteria link`. A declared scope can miss dependencies. Leave a project-wide check unscoped if the impact is uncertain.
 
 ### How verification works
@@ -54,7 +56,7 @@ For example, enter `/checks add unit npm test`. Have the agent read the relevant
 
 ### Review by a second agent
 
-`/review` starts a subagent on the chat’s current model with a fresh view of the changes. It can read and search files. It gets a shell only where DSH confines commands, and that shell stays in the read-only sandbox. Every other tool is refused, whatever permissions the chat has. The findings return to the chat with numbers, and nothing changes until you say which ones to fix. The command needs DSH’s local subagents. Outside Git, name the files to review.
+`/review` starts a subagent on the chat’s current model with a fresh view of the changes. It can read and search files. It gets a shell only where DSH confines commands, and that shell stays in the read-only sandbox. Every other tool is refused, whatever permissions the chat has. The findings return to the chat with numbers, and nothing changes until you say which ones to fix. The command needs DSH’s local subagents. Outside Git, name the files to review. If Git cannot read the requested changes or its output is interrupted or truncated, the review stops and explains the problem. A repository awaiting its first commit can still be reviewed for staged and untracked files.
 
 ### Agent limits per model
 

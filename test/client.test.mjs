@@ -1176,7 +1176,15 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     (disclosure.props.onToggle || disclosure.props.onClick)();
     options.render();
     const feature = key => findEl(options.tree, el => el.type === "switch" && el.props.label === dictionaries.get("dsh-enhanced-ui")[key]);
-    await feature("chatSidebar").props.onChange(false); options.render();
+    const beforeSave = requests.length;
+    const savingSidebar = feature("chatSidebar").props.onChange(false);
+    options.render();
+    check("Features: saving keeps the initiating switch focusable and locks siblings",
+      !feature("chatSidebar").props.disabled && feature("inlineAudio").props.disabled);
+    await feature("chatSidebar").props.onChange(true);
+    await savingSidebar; options.render();
+    check("Features: repeat activation while saving cannot send another request",
+      requests.length === beforeSave + 1 && !feature("inlineAudio").props.disabled);
     check("Features: only the selected preference is sent", requests.at(-1).options.body === '{"features":{"chatSidebar":false}}');
     check("Features: native sidebar disables recency without losing it", feature("workspaceRecency").props.disabled && features.workspaceRecency);
     await feature("inlineVideo").props.onChange(false); options.render();

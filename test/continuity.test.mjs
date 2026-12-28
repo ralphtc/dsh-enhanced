@@ -346,3 +346,67 @@ test("rule changes and permission transitions invalidate linked checks including
 	finish("three");
 	assert.equal(status(),"unknown");
 });
+
+test("optional shell checks qualify zero exits, preserve failures and stay partial after replay", () => {
+	const commands = ["npm test --if-present", 'npm test "--if-present"', "npm run build --if-present",
+		"vitest run --passWithNoTests", "npm test --if-present && npm test"];
+	for (const command of [...commands, "npm test", "npm test --if-present=false", "npm test --if-present-file",
+		"npm test --dry-run", "npm test --help", "npm test | cat", "npm test --if-present | cat",
+		"node --test", "cargo test", "pytest -q"]) {
+		const exec = {name:"bash", arguments:{command}};
+		const run = value => evidence(exec, {value:{exitCode:0,...value}});
+		if (/--dry-run|--help/.test(command)) { assert.equal(run(), undefined); continue; }
+		const pipe = command.includes("|");
+		assert.equal(run().status, pipe ? "unknown" : commands.includes(command) ? "partial" : undefined, command);
+		if (!pipe) assert.equal(run({exitCode:1}).exit, 1);
+		assert.equal(run({timedOut:true}).status, "timed out");
+		assert.equal(run({sandbox:{denied:true}}).status, "blocked");
+		assert.equal(run({aborted:true}).status, "cancelled");
+		assert.equal(run({signal:9}).status, "cancelled");
+		assert.equal(run({kind:"background"}), undefined);
+	}
+	for (const legacy of [false, true]) {
+		const f = fixture();
+		f.record(criterionChange(f.state(), "set Run suite", on));
+		f.record({kind:"edit", files:["a"], count:1, revisions:[{path:"a", action:"edited", key:"a", version:"1"}]});
+		const call = {name:"bash", callId:"t", arguments:{command:commands[0]}};
+		f.add("tool/call", legacy ? {...call, arguments:JSON.stringify(call.arguments)} : call);
+		const check = legacy ? {kind:"check",exit:0} : evidence(call,{value:{exitCode:0}});
+		const id = f.record({...check, name:"project/suite", callId:"t", paths:["a"]});
+		f.record(criterionChange(f.state(), "link C1 #"+id, on));
+		for (const session of [f, fixture(structuredClone(f.events))]) {
+			const report = renderReview(session.state(),on,false,true);
+			assert.match(report, /C1 .*partial.*optional check may have been skipped/);
+			assert.match(report, /No successful recognized check/);
+			assert.doesNotMatch(report, /check passed/);
+		}
+	}
+});
+
+test("replay after rewinds and workspace changes respects the active reminder settings", () => {
+	for (let mask=0; mask<16; mask++) {
+		const prefs = {...on,tasks:!!(mask&1),evidence:!!(mask&2),reminders:!!(mask&4),restore:!!(mask&8)};
+		const f = fixture();
+		for (let i=0; i<12; i++) {
+			if (i===6) f.add("workspace-root/change");
+			f.add("turn/start");
+			f.record({kind:"criteria",criteria:"Requirement "+i});
+			f.record({kind:"edit",files:["artifact"+i],count:1});
+			f.add("tool/call",{callId:String(i), name:"bash", arguments:{command:"npm test"}});
+			f.record({kind:"check",callId:String(i), name:"npm test",exit:i%2});
+			if (i%3===0) { f.state(); f.events.pop(); f.state(); }
+			f.add("compaction/summary",{summary:"short"});
+			const note = reviewMessage(f.session,prefs);
+			assert.deepEqual(note?.content, reviewMessage(fixture(structuredClone(f.events)).session,prefs)?.content);
+			const text = note?.content[0].text ?? "";
+			if (!prefs.tasks) assert.doesNotMatch(text,/Requirement/);
+			if (!prefs.evidence) assert.doesNotMatch(text,/artifact|npm test/);
+			if (!prefs.evidence && !prefs.tasks) assert.equal(text,"");
+			if (note) f.add("user/message",note);
+			assert.equal(reviewMessage(f.session,prefs),undefined);
+		}
+		const fork = fixture(f.events.slice());
+		fork.session.inheritedEventCount = f.events.length;
+		assert.equal(fork.report(),"");
+	}
+});

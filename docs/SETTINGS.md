@@ -105,7 +105,7 @@ Open **Settings → General → Agent work**. Every feature has its own switch, 
 | Review | Default | What it does |
 | --- | --- | --- |
 | Offer `/review` (`reviewCommand`) | On | Turn off to remove the command |
-| Review by default (`reviewTarget`) | Choose automatically | What plain `/review` covers. A target typed after the command wins |
+| Review by default (`reviewTarget`) | Choose automatically | What plain `/review` covers. An explicit target takes precedence. An unreadable diff stops the review |
 | Findings to report (`reviewSeverity`) | All | Leave out low, or low and medium, findings |
 | After the review (`reviewAfter`) | Ask which to fix | Or let the chat’s agent check and fix the findings right away |
 | Changes sent with the request (`reviewDiff`) | Normal | How much of the diff the reviewer gets up front. It reads the remaining files itself |
