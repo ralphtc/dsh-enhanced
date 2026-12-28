@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { bindUiPreferences, joinFeatureRecords } from "../lib/ui-preferences.js";
 import { SessionChecks, formatErrors, runCheck } from "../lib/project-checks.js";
 import { TurnRecorder, UndoStore, capture, registerTurnUndo } from "../lib/turn-undo.js";
-import { limitDiff, reviewMessage, reviewPrompt } from "../lib/review.js";
+import { limitDiff, reviewMessage, reviewPrompt, reviewScope } from "../lib/review.js";
 
 let values = {};
 const release = bindUiPreferences({ read: () => ({ hideDeepseekLogin: false }), write: async () => {}, readFeatures: () => values, writeFeatures: async next => { values = next; } });
@@ -61,4 +61,31 @@ test("a change writes only the record it belongs to", async () => {
 	const record = value => ({ writes: 0, get: () => value, async set(next) { value = next; this.writes++; } }), general = record({ chatSidebar: false }), work = record({});
 	const joined = joinFeatureRecords(general, work); await joined.writeFeatures({ ...joined.readFeatures(), undoDays: 3 });
 	assert.deepEqual([general.writes, work.writes, joined.readFeatures()], [0, 1, { chatSidebar: false, undoDays: 3 }]);
+});
+
+test("review distinguishes failed Git reads from clean and unborn repositories", async () => {
+	const repo = (fail, { unborn = false, clean = false } = {}) => async command => {
+		if (fail?.test(command)) return null;
+		if (command.endsWith("--is-inside-work-tree")) return "true";
+		if (command.endsWith("--quiet HEAD")) return unborn ? null : "abc123";
+		if (command.includes("status --porcelain")) return "# branch.oid " + (unborn ? "(initial)" : "abc123");
+		if (command.includes("ls-files")) return clean ? "" : "new file.txt\n";
+		if (command.includes("symbolic-ref")) return null;
+		if (command.includes("rev-parse --verify")) return command.endsWith("'main'") ? "abc111" : null;
+		if (command.includes("merge-base")) return "abc111";
+		if (command.includes(" show ")) return "commit abc123";
+		if (command.includes(" diff ")) return clean ? "" : command.endsWith("--cached --") ? "staged" : "modified";
+		assert.fail(command);
+	};
+	assert.equal((await reviewScope(repo(), "changes")).diff, "modified");
+	assert.equal((await reviewScope(repo(null, { unborn:true }), "changes")).diff, "staged");
+	assert.match((await reviewScope(repo(null, { clean:true }), "changes")).empty, /no uncommitted/i);
+	assert.equal((await reviewScope(repo(null, { clean:true }))).title, "the last commit");
+	for (const [mode, fail] of [
+		["changes", / diff /], ["changes", /ls-files/], ["changes", /--quiet HEAD/],
+		["branch", /merge-base/], ["branch", / diff /], ["commit", / show /],
+		[undefined, / diff /], [undefined, /ls-files/]
+	]) await assert.rejects(reviewScope(repo(fail), mode), /Git could not/);
+	await assert.rejects(reviewScope(repo(/--cached/, { unborn:true }), "changes"), /working changes/);
+	await assert.rejects(reviewScope(repo(/--quiet 'main'/), "branch"), /comparison branch/);
 });

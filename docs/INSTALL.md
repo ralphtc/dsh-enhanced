@@ -10,7 +10,7 @@ Install on a trusted [DSH Web host](../README.md#compatibility). The plugin uses
 2. Use **Plugins → Add plugin** with the host-side archive path, or use the following command. Choose one method.
 
    ```sh
-   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.7.tgz" --offline --ignore-scripts
+   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.8.tgz" --offline --ignore-scripts
    ```
 
 3. Run `dsh web --dump-config` locally. Expect a single `id: dsh-enhanced` row. Avoid sharing complete configuration dumps.
@@ -18,7 +18,17 @@ Install on a trusted [DSH Web host](../README.md#compatibility). The plugin uses
 
 If the host needs a package manager or missing dependencies, prepare them first. Python 3 and Bash support extra parse checks. Sharp enables image transforms. FFmpeg is optional for media previews. The Recycle Bin requires DSH’s local JSONL session store. Other storage backends and service supervisors should be evaluated in a disposable profile.
 
-## Upgrading to RC.7
+## Upgrading to RC.8
+
+RC.8 runs on DSH 0.3 and 0.4. RC.7 was made for DSH 0.3. **If you plan to move to DSH 0.4, install RC.8 first, then upgrade DSH.**
+
+On DSH 0.4, DSH itself decides when to compact, so the Smart Compaction switch and ceiling are hidden there. Your saved values stay in place for a rollback.
+
+**Preset overrides made on DSH 0.3 have to be generated again.** Look for rows such as `preset-standard` in your profile’s `cordis.patch.yml`. When DSH 0.4 is installed, run the [preset helper](#smart-compaction) against it, replace those rows and then restart DSH. Old `standard` and `cordis` rows name workflow modules that 0.4 removed, so new conversations in those modes fail with `agent-preset/invalid`. Old rows of other presets still start, but miss what 0.4 changed. Profiles without overrides need no change.
+
+**Settings → Models** now offers a maximum of 1, which keeps a model from starting subagents. Existing limits stay as they are.
+
+### From RC.6 or earlier
 
 **Settings → General → Agent work** controls turn undo, project checks, edit hints, the completion sound and `/review`. These features start enabled. Use a trusted project for the first run. Project checks can run local tools and read project configuration. Undo can keep local copies of uncommitted files, including sensitive material, for up to seven days and 2 GB by default. Review [storage and permissions](PRIVACY.md) before opening a workspace.
 
@@ -27,6 +37,14 @@ If the host needs a package manager or missing dependencies, prepare them first.
 For an upgrade, retain the previous archive and back up the profile. After restarting, check that your preferences and Chat or Work selection are intact. [Rollback steps](#upgrade-and-remove) apply if you need to restore the previous build.
 
 ## Smart Compaction
+
+On DSH 0.4, DSH schedules checkpoints, sizes the summary and handles context pressure. The old Smart Compaction switch and ceiling are hidden. Saved 0.3 settings remain available for rollback. The Enhanced engine tracks manual jobs, supplies message counts and can retry a truncated checkpoint once. Preset overrides made on 0.3 have to be [generated again](#upgrading-to-rc8), because 0.4 removed the workflow modules and changed tool registration. The optional `--legacy` switch preserves timed questions, web fetch limits and a 16,384 token summary cap on this host.
+
+### Native compaction options on DSH 0.4
+
+DSH owns when to compact and how much recent conversation to keep. Set `thresholdRatio`, `retainTail` and the other native options in the preset’s `compaction-basic` entry. Enhanced passes them through unchanged. The preset helper copies the stock values from your installation and never changes timing or retention on this host.
+
+### DSH 0.3 scheduling
 
 Fresh installs leave the host’s agent presets intact. **The General settings switch only controls presets already using the Enhanced engine.** Without such a preset, DSH keeps its existing engine.
 
@@ -41,9 +59,9 @@ node tools/presets.mjs standard ptc > enhanced-presets.local.yml
 
 The helper prints reviewable YAML. It does not read or write your profile. Compare the output with your current settings, then merge the selected rows into the profile’s top-level patch list. Replace a bare `[]` only on an empty profile. DSH replaces the preset’s entire configuration when applying these rows. Keep local edits and avoid duplicate IDs. Check the composed configuration, restart and use `/compact status` in a participating session. Regenerate stock overrides after upgrading DSH.
 
-**Migrating older Enhanced presets.** To reproduce the older four-preset tuning, run `node tools/presets.mjs --legacy standard ptc minimal cordis`. This explicitly sets a 90% threshold, 4,096 headroom tokens, a 16,384-token summary cap and Smart Compaction. Where supported it also requests timed questions, a 90-second fetch timeout and a 40,000-character fetch limit. The host retains its own preset ordering. Omit `--legacy` to leave those unrelated options alone.
+**Migrating older Enhanced presets.** To reproduce the older four-preset tuning, run `node tools/presets.mjs --legacy standard ptc minimal cordis`. On both hosts this sets a 16,384-token summary cap. On DSH 0.3 it also sets a 90% threshold, 4,096 headroom tokens and Smart Compaction. DSH 0.4 keeps native scheduling. Where supported it also requests timed questions, a 90-second fetch timeout and a 40,000-character fetch limit. The host retains its own preset ordering. Omit `--legacy` to leave those unrelated options alone.
 
-To revert, remove only generated overrides or restore the original engine name in custom presets. Disabling adaptive scheduling in Settings leaves the Enhanced engine and its manual command installed.
+To revert, remove only generated overrides or restore the original engine name in custom presets. On DSH 0.3, disabling adaptive scheduling in Settings leaves the Enhanced engine and its manual command installed.
 
 ## Upgrade and remove
 

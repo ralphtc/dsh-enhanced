@@ -1,4 +1,5 @@
 import { appendPluginRecord } from "@deepseek-ai/dsh-session-store";
+import { bindUiPreferences } from "../lib/ui-preferences.js";
 import { registerTaskQuality } from "../lib/task-quality.js";
 // Real native loop, compaction and adapter; inference is a deterministic in-memory oracle.
 // Never contacts a model, host session, sensor, or GPU.
@@ -21,7 +22,7 @@ import SessionController from "@deepseek-ai/dsh-api-session-controller";
 import Typert from "@deepseek-ai/dsh-typert-registry";
 import { PiAiAdapter } from "@deepseek-ai/dsh-llm-pi-ai";
 import { createProvider } from "@earendil-works/pi-ai/models";
-import Engine from "../lib/compaction.js";
+import Engine, { nativePressure } from "../lib/compaction.js";
 import { bindPreferences } from "../lib/compaction-preferences.js";
 import { registerUserWords, userWords, messageCounts, composeUserWords, USER_WORDS_SOURCE, USER_WORDS_MAX_CHARS } from "../lib/user-words.js";
 
@@ -73,6 +74,17 @@ assert(bounded.includes("(1 earliest messages omitted for length.)") && !bounded
 	assert.match(long.content[0].text, /Messages with a middle section omitted: 1/);
 	assert.doesNotMatch(long.content[0].text, /verbatim|authoritative record/);
 	assert.equal(composeUserWords(fake(["a".repeat(600),"b".repeat(600),"c".repeat(600)], []),1300).source.summary, "Restored 2 earlier messages after compaction");
+	// Large pastes share the space. The short rule from the start of the chat stays whole.
+	const pastes = Array.from({ length: 13 }, (_, i) => "Part " + i + " " + "p".repeat(100000));
+	const shared = composeUserWords(fake(["Finish every reply with DONE.", ...pastes, "Use tabs."], [])).content[0].text;
+	assert(shared.includes("UTC] Finish every reply with DONE.\n") && shared.includes("UTC] Use tabs."));
+	assert.doesNotMatch(shared, /omitted for length/); assert.match(shared, /Messages with a middle section omitted: 13\./);
+	for (let i = 0; i < 13; i++) assert(shared.includes("] Part " + i + " p"));
+	assert(shared.length <= USER_WORDS_MAX_CHARS + 400 && shared.length > USER_WORDS_MAX_CHARS * .9);
+	// Too many to share: the newest stay and the note says how many are missing.
+	const crowd = composeUserWords(fake(Array.from({ length: 60 }, (_, i) => "Item " + i + " " + "q".repeat(3000)), [])).content[0].text;
+	assert.match(crowd, /\(\d+ earliest messages omitted for length\.\)/); assert(crowd.includes("] Item 59 ") && !crowd.includes("] Item 0 "));
+	assert(crowd.length <= USER_WORDS_MAX_CHARS + 400);
 	const variants = ["A","a","x  y","x y"];
 	assert.match(messageCounts(fake(variants,[])), /No exact text repeats/);
 	const repeats = Array.from({length:7}, (_,i) => "sample " + i);
@@ -80,6 +92,34 @@ assert(bounded.includes("(1 earliest messages omitted for length.)") && !bounded
 	assert.match(summary, /Distinct texts repeated: 7\. Additional occurrences: 8/);
 	assert.doesNotMatch(summary,/sample|only these/);
 }
+{
+	// DSH can quote recent messages inside its checkpoint. Exact quotes stay in view.
+	const said = (seq, text) => ({ seq, type: "user/message", data: { source: { kind: "user" }, content: [{ type: "text", text }] } });
+	const checkpoint = (seq, quote) => ({ seq, type: "user/message", data: { source: { kind: "compact-checkpoint" }, content: [
+		{ type: "text", text: "Checkpoint.\n\n<summary>" }, { type: "text", text: "Work so far." },
+		{ type: "text", text: "</summary>\n\n<recent-messages>\n" + quote + "\n</recent-messages>" }] } });
+	const session = (events, nodes) => ({ seq: events.length, eventAt: seq => events[seq], surface: { nodes } });
+	const events = [said(0, "Use metric units."), said(1, "Keep the header"), said(2, "Look at this"),
+		checkpoint(3, "[User] Keep the header\n\n[Assistant] Sure.\n\n[User] Look at this\n[image: a.png]")];
+	const partial = composeUserWords(session(events, [3])).content[0].text;
+	assert(partial.includes("Use metric units.") && !partial.includes("Keep the header") && !partial.includes("Look at this"));
+	assert.equal(composeUserWords(session([events[1], events[2], { ...events[3], seq: 2 }].map((event, seq) => ({ ...event, seq })), [2])), undefined);
+	// Once that checkpoint is itself replaced, its quotes are gone and the words return.
+	const later = composeUserWords(session([...events, checkpoint(4, "[Assistant] Done.")], [4])).content[0].text;
+	for (const text of ["Use metric units.", "Keep the header", "Look at this"]) assert(later.includes(text));
+	// A longer message that merely starts the same is a different message.
+	const longer = [said(0, "Keep the header"), checkpoint(1, "[User] Keep the header out of the export.")];
+	assert.match(composeUserWords(session(longer, [1])).content[0].text, /Keep the header/);
+	// The same tags typed by the user are the user's words, not a checkpoint.
+	for (const kind of ["runtime-context", "agent-instructions", "other-plugin", undefined]) {
+		const sample = checkpoint(1, "[User] Alpha rule");
+		sample.data.source = { kind };
+		assert.match(composeUserWords(session([said(0, "Alpha rule"), sample], [1])).content[0].text, /Alpha rule/);
+	}
+	const typed = [said(0, "Alpha rule"), said(1, "<recent-messages>\n[User] Alpha rule\n</recent-messages>")];
+	assert.match(composeUserWords(session(typed, [1])).content[0].text, /Alpha rule/);
+}
+console.log("PASS words still quoted in a visible checkpoint are not restored a second time");
 console.log("PASS only the user's own text and typed answers are kept, oldest first out when over the bound, each message clipped");
 
 const target = { provider: "user-words-fixture", model: "local-oracle" };
@@ -92,7 +132,7 @@ const provider = createProvider({ id: target.provider, baseUrl: model.baseUrl, m
 		// Native compaction asks for a checkpoint as many times as it needs; answer those itself.
 		const last = context.messages.at(-1)?.content;
 		const lastText = typeof last === "string" ? last : (last ?? []).map(block => block.text ?? "").join("");
-		const summary = lastText.startsWith("You are now acting as a compaction engine");
+		const summary = lastText.includes("CONTEXT CHECKPOINT COMPACTION") || lastText.startsWith("You are now acting as a compaction engine");
 		const plan = summary ? { text: "Summary: the user wants applications filled in." } : plans.shift(); assert(plan, "unexpected model request");
 		if (!summary) calls.push({ plan, context, options });
 		return { async *[Symbol.asyncIterator]() {
@@ -126,7 +166,7 @@ try {
 	ctx.reflect.provide("fs", {}); ctx.reflect.provide("remoteAccess", { allows: () => true });
 	ctx.reflect.provide("typertGateway", { getPendingRemoteEvents: () => [] });
 	ctx.reflect.provide("workspaceRegistry", { archivedSessionIds: [], pinnedSessionIds: [], list: () => [] });
-	await mount(Engine, { thresholdRatio: .9, headroomTokens: 4096, maxTokens: 16384 });
+	await mount(Engine, { thresholdRatio: nativePressure ? .7 : .9, headroomTokens: 4096, maxTokens: 16384 });
 	await mount(Loop); await mount(SessionController);
 	registerUserWords(ctx);
 	registerTaskQuality(ctx, appendPluginRecord);
@@ -155,6 +195,7 @@ try {
 	const first = await compactAndAsk("Fill in the next form.", "Filled with Native for every language.");
 	assert.equal(sent(first).split(rule).length - 1, 1);
 	const restored = events(agent).filter(e => e.type === "user/message" && e.data.source.kind === USER_WORDS_SOURCE);
+	for (const asked of ["Build a substantial history", "Keep going"]) assert.equal(sent(first).split(asked).length - 1, 1, asked + " reaches the model once");
 	assert.equal(restored.length, 1); assert(restored[0].data.content[0].text.length <= USER_WORDS_MAX_CHARS + 400);
 	plans.push({ text: "Next one done." }); agent.followup(user("And the next.")); await settle(agent);
 	assert.equal(events(agent).filter(e => e.type === "user/message" && e.data.source.kind === USER_WORDS_SOURCE).length, 1);
@@ -169,6 +210,28 @@ try {
 	assert.equal(sent(second).split(rule).length - 1, 1);
 	assert.equal(sent(second).split("The user's own messages from earlier").length - 1, 1);
 	console.log("PASS a later compaction restores the words again from the log, never nesting an earlier restore inside the new one");
+
+	const correction = "Correction: keep the language fields empty.";
+	assert.equal((await criteria(" set Keep the new layout")).kind, "success");
+	plans.push({ text: "Noted." }); agent.followup(user(correction)); await settle(agent);
+	for (let i=0; i<5; i++) {
+		const text = sent(await compactAndAsk("Continue section "+i, "Section done."));
+		for (const marker of [rule, correction, "Keep the new layout", "The user's own messages from earlier"])
+			assert.equal(text.split(marker).length-1, 1, marker);
+		assert.doesNotMatch(text, /Preserve the footer|External assets/);
+	}
+	const disable = bindUiPreferences({
+		read: () => ({ quality:{tasks:false, evidence:false, restore:false, reminders:false} }),
+		readFeatures: () => ({ restoreMessages:false })
+	});
+	try {
+		const before = agent.session.seq;
+		await compactAndAsk("Continue with reminders disabled", "Done.");
+		const notices = events(agent).slice(before).filter(e => e.type === "user/message" &&
+			[USER_WORDS_SOURCE, "dsh-enhanced-task-review"].includes(e.data.source.kind));
+		assert.equal(notices.length, 0);
+	} finally { disable(); }
+	console.log("PASS eight native cycles respect corrections, pin replacement and disabled reminders");
 } finally {
 	unbind(); for (const handle of handles.reverse()) await handle.dispose(); for (const fiber of fibers.reverse()) await fiber.dispose();
 }

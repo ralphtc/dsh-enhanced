@@ -1176,7 +1176,15 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     (disclosure.props.onToggle || disclosure.props.onClick)();
     options.render();
     const feature = key => findEl(options.tree, el => el.type === "switch" && el.props.label === dictionaries.get("dsh-enhanced-ui")[key]);
-    await feature("chatSidebar").props.onChange(false); options.render();
+    const beforeSave = requests.length;
+    const savingSidebar = feature("chatSidebar").props.onChange(false);
+    options.render();
+    check("Features: saving keeps the initiating switch focusable and locks siblings",
+      !feature("chatSidebar").props.disabled && feature("inlineAudio").props.disabled);
+    await feature("chatSidebar").props.onChange(true);
+    await savingSidebar; options.render();
+    check("Features: repeat activation while saving cannot send another request",
+      requests.length === beforeSave + 1 && !feature("inlineAudio").props.disabled);
     check("Features: only the selected preference is sent", requests.at(-1).options.body === '{"features":{"chatSidebar":false}}');
     check("Features: native sidebar disables recency without losing it", feature("workspaceRecency").props.disabled && features.workspaceRecency);
     await feature("inlineVideo").props.onChange(false); options.render();
@@ -1247,7 +1255,7 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     check("agent limits: unset models are on with DSH's limit", allow("One").props.checked && allow("Two").props.checked && shown("One").includes("DSH limit (9)"), shown("One"));
     check("agent limits: a saved model that is unavailable keeps its setting, with DSH's limit named", !!allow("old-model") && shown("old-model").includes("12 (DSH allows 9)"), shown("old-model"));
     const choices = findEl(card.tree, el => el.props?.items && el.props.anchor?.props?.["aria-label"] === t("max", { model: "One" })).props.items.map(item => item.label);
-    check("agent limits: the choices count the main agent, so they start at 2", choices.join() === "DSH limit (9),2,3,4,5,6,7,8,9", choices);
+    check("agent limits: the choices count the main agent, so 1 means it works alone", choices.join() === "DSH limit (9),1 (main agent only),2,3,4,5,6,7,8,9", choices);
     const menu = findEl(card.tree, el => el.props?.items && el.props.anchor?.props?.["aria-label"] === t("max", { model: "One" })) ?? null, pick = amount("One");
     if (menu) menu.props.onSelect("3"); else pick.props.onChange(3);
     await drain(); card.render();
@@ -1329,6 +1337,17 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
       textOf(stock.tree).includes("No Enhanced compaction preset is currently loaded.") &&
       !textOf(stock.tree).includes("Using the profile ceiling:"));
     stock.dispose();
+    // A host that schedules compaction itself has nothing to set here.
+    accepted = { ...accepted, nativePressure: true };
+    const native = mount(View, { t });
+    check("compaction: nothing shows before the host has answered", native.tree === null);
+    await drain(); native.render();
+    check("compaction: the section stays hidden where DSH schedules compaction", native.tree === null);
+    native.dispose();
+    globalThis.fetch = async () => { throw new Error("fixture offline"); };
+    const offline = mount(View, { t }); await drain(); offline.render();
+    check("compaction: a failed load is reported instead of hidden", !!findEl(offline.tree, el => el.props?.role === "alert"));
+    offline.dispose();
   } finally { globalThis.fetch = originalFetch; }
 }
 // Continuation settings and composer registration. The native DOM adapter

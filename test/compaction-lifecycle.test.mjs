@@ -13,7 +13,7 @@ import LlmRuntime from "@deepseek-ai/dsh-llm";
 import TokenMeter from "@deepseek-ai/dsh-token-meter";
 import Agents from "@deepseek-ai/dsh-agent";
 import AgentPresetRegistry from "@deepseek-ai/dsh-agent-preset-registry";
-import { SmartCompactionEngine, compactionRegistry, DECISIONS_CAP, __testing } from "../lib/compaction.js";
+import Engine, { nativePressure, compactionRegistry, DECISIONS_CAP, __testing } from "../lib/compaction.js";
 
 const { rememberDecision } = __testing;
 const originalDecisions = [...compactionRegistry.decisions];
@@ -68,11 +68,11 @@ try {
 		const engines = [...compactionRegistry.engines.keys()].filter(engine => !before.has(engine));
 		assert.equal(engines.length, 1, "native preset activation registers exactly one live engine");
 		const [engine] = engines;
-		assert(engine instanceof SmartCompactionEngine);
+		assert(engine instanceof Engine);
 		const entry = compactionRegistry.engines.get(engine);
 		assert.equal(entry.version, version);
 		assert.equal(entry.thresholdRatio, 0.85);
-		assert.equal(entry.smart.enabled, true);
+		assert.equal(entry.smart.enabled, !nativePressure);
 		const lease = await ctx.agentPresets.acquireScope(id);
 		leases.push(lease);
 		await unregister();

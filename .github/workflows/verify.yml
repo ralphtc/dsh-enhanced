@@ -31,6 +31,10 @@ jobs:
           npm ci --ignore-scripts --no-audit
           npm install --prefix "$RUNNER_TEMP/host" --ignore-scripts --no-audit @deepseek-ai/dsh@0.3.0-rc.4
           echo "DSH_INSTALL_DIR=$RUNNER_TEMP/host" >> "$GITHUB_ENV"
+      - name: Check the 0.4 native compaction contract
+        run: |
+          npm install --prefix "$RUNNER_TEMP/host-04" --ignore-scripts --no-audit @deepseek-ai/dsh@0.4.0-rc.1
+          DSH_INSTALL_DIR="$RUNNER_TEMP/host-04" npm test
       - name: Check behavior and the install archive
         run: |
           npm test

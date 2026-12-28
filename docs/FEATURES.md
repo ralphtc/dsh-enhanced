@@ -40,6 +40,8 @@ Open **Settings → Recycle Bin** to search by title and review deletion and exp
 | `/review changes` · `/review branch` · `/review commit` | Choose what to review. Add a focus after it if you like |
 | `/verify status` | Display recorded evidence and applicable suggestions without requesting a new run |
 
+A command such as `npm test --if-present` or `vitest run --passWithNoTests` can exit successfully without running any tests. Enhanced marks that exit as partial evidence, even with a declared file scope. Run a required check to confirm the result.
+
 For example, enter `/checks add unit npm test`. Have the agent read the relevant files and run `/artifacts` to see their exact paths. If the report lists `src/export.js` and `test/export.test.js`, enter `/checks scope unit ["src/export.js","test/export.test.js"]`. If the report lists absolute paths, use those instead. A warning about missing or unobserved paths means the scope was saved but coverage may remain unknown. Ask the agent to run the command after setting the scope. Select its result in **Verification** and use its actual number with `/criteria link`. A declared scope can miss dependencies. Leave a project-wide check unscoped if the impact is uncertain.
 
 ### How verification works
@@ -54,11 +56,11 @@ For example, enter `/checks add unit npm test`. Have the agent read the relevant
 
 ### Review by a second agent
 
-`/review` starts a subagent on the chat’s current model with a fresh view of the changes. It can read and search files. It gets a shell only where DSH confines commands, and that shell stays in the read-only sandbox. Every other tool is refused, whatever permissions the chat has. The findings return to the chat with numbers, and nothing changes until you say which ones to fix. The command needs DSH’s local subagents. Outside Git, name the files to review.
+`/review` starts a subagent on the chat’s current model with a fresh view of the changes. It can read and search files. It gets a shell only where DSH confines commands, and that shell stays in the read-only sandbox. Every other tool is refused, whatever permissions the chat has. The findings return to the chat with numbers, and nothing changes until you say which ones to fix. The command needs DSH’s local subagents. Outside Git, name the files to review. If Git cannot read the requested changes or its output is interrupted or truncated, the review stops and explains the problem. A repository awaiting its first commit can still be reviewed for staged and untracked files.
 
 ### Agent limits per model
 
-Under **Settings → Models**, choose which models may use subagents and how many agents can run at once, counting the main agent. The agent learns the number for its current model, and again when you switch models or change the setting. See [Agent limits](SETTINGS.md#agent-limits).
+Under **Settings → Models**, choose which models may use subagents and how many agents can run at once, counting the main agent. A maximum of 1 keeps a model from starting subagents. The agent learns the number for its current model, and again when you switch models or change the setting. See [Agent limits](SETTINGS.md#agent-limits).
 
 ### Undo the changes of one turn
 
@@ -94,7 +96,7 @@ Checks use Node, isolated Python compilation or Bash syntax mode. Limits are eig
 - **Restore instructions.** After compaction a bounded message can restore the user’s own words in chronological context, preserving both ends of long excerpts. Available space limits the notice to at most 24,000 characters. Adaptive restoration changes the space allocated per message. A separate task summary can restore constraints, changes, evidence and outstanding failures. Integrity checks flag missing pinned details.
 - **Repeated reads.** When a complete baseline remains visible, later whole-file reads or foreground check results can show changes and elide unchanged sections. Small savings, uncertainty, errors, missing baselines or partial output favor fuller results. Original records stay available under DSH’s retention rules.
 - **Result recall.** Check `/recall`, then use `/recall on` to grant access to subsequent eligible tool text in this session. `/recall off` revokes access. It cannot retroactively recover earlier results. A change of workspace, execution host or permissions can invalidate access. Retained streams may expire. [Privacy details](PRIVACY.md)
-- **Smart Compaction.** [Enable per preset](INSTALL.md#smart-compaction). The scheduler estimates reply space from recent outputs and decaying peaks. With enough observations it can delay pressure compaction while keeping a reserve. Sparse observations, capacity incidents and cooldowns favor the stock reservation. Small spans can be pruned or deferred. Summary sizing accounts for framing, targets a reduction and can retry a truncated or empty checkpoint with a smaller target. Native DSH owns the checkpoint transaction and overflow handling.
+- **Smart Compaction.** [Enable per preset](INSTALL.md#smart-compaction). DSH 0.4 controls scheduling, input fitting and recovery. Enhanced supplies message counts when they fit and requests a shorter handoff once after truncation. On DSH 0.3 the Enhanced scheduler estimates reply space from recent outputs and decaying peaks. With enough observations it can delay pressure compaction while keeping a reserve. Sparse observations, capacity incidents and cooldowns favor the stock reservation. Small spans can be pruned or deferred. Summary sizing accounts for framing, targets a reduction and can retry a truncated or empty checkpoint with a smaller target. Native DSH owns the checkpoint transaction and overflow handling.
 - **Manual compaction.** With the Enhanced engine active, `/compact` starts a job that survives a browser disconnect. Use Jobs, `/compact status` or `/compact cancel`. Repeating the command joins an active operation. An interrupted host does not automatically resume it. Activity counters cover evaluations, delays, pruning, completed compactions, retries and capacity recovery.
 
 ## Tools available to the agent

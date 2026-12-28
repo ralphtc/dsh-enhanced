@@ -20,7 +20,7 @@ import * as StockCommand from "@deepseek-ai/dsh-command-compact";
 import { PiAiAdapter } from "@deepseek-ai/dsh-llm-pi-ai";
 import { createProvider } from "@earendil-works/pi-ai/models";
 import { buildBaseOptions } from "@earendil-works/pi-ai/api/simple-options";
-import Engine from "../lib/compaction.js";
+import Engine, { nativePressure } from "../lib/compaction.js";
 import { bindPreferences } from "../lib/compaction-preferences.js";
 import { manualOperations, startManualCompaction } from "../lib/compaction-manual.js";
 
@@ -36,6 +36,7 @@ const provider = createProvider({ id: target.provider, baseUrl: base.baseUrl,
   const cap = buildBaseOptions(model, context, options, "fixture").maxTokens;
   const call = { cap, model: model.id, text: context.messages.map(m => JSON.stringify(m.content)).join(""), mode };
   calls.push(call);
+  if (mode === "truncated-once") mode = "success";
   return { async *[Symbol.asyncIterator]() {
    if (call.mode === "hold") await new Promise((resolve, reject) => {
     gates.push(resolve);
@@ -45,13 +46,13 @@ const provider = createProvider({ id: target.provider, baseUrl: base.baseUrl,
    if (call.mode === "error") throw Error("fixture provider unavailable");
    const message = { role: "assistant", api: model.api, provider: model.provider, model: model.id,
     content: [{ type: "text", text: "Checkpoint: preserve constraints, completed changes, remaining work and tool results." }],
-    stopReason: call.mode === "truncated" ? "length" : "stop", timestamp: Date.now(),
+    stopReason: call.mode.startsWith("truncated") ? "length" : "stop", timestamp: Date.now(),
     usage: { input: 1000, output: 100, cacheRead: 0, cacheWrite: 0, totalTokens: 1100,
      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
    yield { type: "text_start", contentIndex: 0, partial: message };
    yield { type: "text_delta", contentIndex: 0, delta: message.content[0].text, partial: message };
    yield { type: "text_end", contentIndex: 0, content: message.content[0].text, partial: message };
-   yield { type: "done", reason: call.mode === "truncated" ? "length" : "stop", message };
+   yield { type: "done", reason: call.mode.startsWith("truncated") ? "length" : "stop", message };
   } };
  } } });
 const profiles = new Map([[target.provider, { piProvider: provider, modelErrors: new Map(), configuredMaxTokens: new Map(models.map(m => [m.id, m.maxTokens])), streamIdleTimeoutMs: 10000 }]]);
@@ -161,6 +162,37 @@ try {
  assert.equal(events(f.session).filter(e => e.type === "compaction/end").length, 1);
  assert.equal(events(f.session).filter(e => e.type === "compaction/summary").length, 0);
  console.log("PASS a summary still truncated after its one retry fails the job and leaves history intact");
+
+ mode = "truncated-once";
+ const r = await agentFor("manual-recovers", { size: 20000 });
+ const callsBeforeRetry = calls.length;
+ await command(r); await startManualCompaction(engine, r, signal()).promise;
+ assert.equal(calls.length - callsBeforeRetry, 2);
+ // DSH 0.3 lowers the reasoning level instead of adding a hint.
+ if (nativePressure) assert(calls.at(-1).text.includes("shorter handoff"), "the retry asks for a shorter checkpoint");
+ assert.equal(latest(r).status, "completed");
+ for (const type of ["compaction/start", "compaction/summary", "compaction/end"]) assert.equal(events(r.session).filter(e => e.type === type).length, 1, type);
+ console.log("PASS a summary truncated once is retried and commits a single checkpoint");
+
+ // Two chats compact at the same time. Each job owns its own request, counts and outcome.
+ mode = "hold"; gates.length = 0;
+ const one = await agentFor("separate-one", { size: 20000, count: 9 }), two = await agentFor("separate-two", { size: 20000, count: 11 });
+ const twoSurface = [...two.session.surface.nodes], callsBeforePair = calls.length;
+ await command(one); const oneJob = startManualCompaction(engine, one, signal());
+ await waitFor(() => calls.length === callsBeforePair + 1);
+ await command(two); const twoJob = startManualCompaction(engine, two, signal());
+ await waitFor(() => gates.length === 2);
+ assert.notEqual(oneJob.id, twoJob.id);
+ assert.match(calls[callsBeforePair].text, /the user has sent 9 messages/);
+ assert.match(calls[callsBeforePair + 1].text, /the user has sent 11 messages/);
+ await command(two, "/compact cancel");
+ await assert.rejects(twoJob.promise);
+ assert.equal(latest(one).status, "running", "cancelling one chat leaves the other running");
+ gates[0](); await oneJob.promise;
+ assert.equal(latest(one).status, "completed"); assert.equal(latest(two).status, "cancelled");
+ assert.deepEqual([...two.session.surface.nodes], twoSurface);
+ assert.equal(events(two.session).filter(e => e.type === "compaction/summary").length, 0);
+ console.log("PASS chats compact separately; cancelling one never touches the other");
 
  mode = "error";
  const g = await agentFor("manual-provider-failure", { size: 10000 });

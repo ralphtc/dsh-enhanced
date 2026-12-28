@@ -40,13 +40,22 @@ const provider = createProvider({ id: target.provider, baseUrl: model.baseUrl, m
 	stream() { throw Error("Unexpected provider method"); },
 	streamSimple(m, context, options) {
 		const count = context.messages.reduce((n, message) => n + (Array.isArray(message.content) ? message.content.filter(b => b.type === "image").length : 0), 0);
+		if (mode === "mixed") {
+			const ids = new Set();
+			for (const message of context.messages) {
+				if (message.role === "toolResult") assert(ids.has(message.toolCallId), "orphaned image tool result");
+				if (message.role === "assistant") for (const block of message.content)
+					if (block.type === "toolCall") ids.add(block.id);
+			}
+		}
 		calls.push({ count, maxTokens: options.maxTokens, mode });
 		return { async *[Symbol.asyncIterator]() {
 			if (mode === "other") throw Error('400: {"code":"invalid_parameter","message":"bad temperature"}');
 			const images = context.messages.flatMap((m) => Array.isArray(m.content) ? m.content.filter((b) => b.type === "image") : []);
 			if ((mode === "badmedia" && images.some((b) => b.data === UNDECODABLE)) || (mode === "allbad" && images.length)) throw Error(invalidMedia.message);
 			const last = context.messages.at(-1)?.role === "user" ? JSON.stringify(context.messages.at(-1).content) : "";
-			const capture = last.includes("capture") || last.includes("shoot");
+			const summary = last.includes("CONTEXT CHECKPOINT COMPACTION") || last.includes("You are now acting as a compaction engine");
+			const capture = !summary && (last.includes("capture") || last.includes("shoot"));
 			const content = capture ? [{ type: "toolCall", id: "capture-" + calls.length, name: last.includes("read duplicate") ? "read_image" : last.includes("shoot") ? "shot_fixture" : "capture_fixture", arguments: {} }] : [{ type: "text", text: "Used the latest screenshot and continued." }];
 			const message = { role: "assistant", api: m.api, provider: m.provider, model: m.id, content, stopReason: capture ? "toolUse" : "stop", timestamp: Date.now(), usage: { input: 1000, output: 100, cacheRead: 0, cacheWrite: 0, totalTokens: 1100, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } };
 			if (mode === "partial") { yield { type: "text_start", contentIndex: 0, partial: message }; yield { type: "text_delta", contentIndex: 0, delta: content[0].text, partial: message }; }
@@ -144,6 +153,23 @@ try {
 	const replay = await createSession(ctx, "image-replay", { seed: events(agent.session) }); assert.equal(retained(replay).length, 12);
 	const current = offloads(agent.session)[0]; assert.equal(current.data.targets[0].imageIndexes[0], 0);
 	console.log("PASS native image/offload decisions survive durable session replay without editing original image messages");
+
+	// Repeated offloads and summaries must preserve tool call/result pairs.
+	mode = "mixed";
+	const firstShot = shots;
+	const mixed = await create("mixed-history");
+	await send(mixed, user("Inspect a sequence of screenshots", [image(1001)]));
+	for (let i = 1; i <= 60; i++) {
+		await send(mixed, user("shoot " + i));
+		assert.equal(shots, firstShot + i, "a retry must not execute the tool twice");
+		assert.equal(events(mixed.session).at(-1).data.reason.kind, "completed");
+		if (i === 20 || i === 40) await ctx.compaction.compactNow(mixed, new AbortController().signal);
+	}
+	assert.equal(events(mixed.session).filter(e => e.type === "compaction/summary").length, 2);
+	assert(offloads(mixed.session).length > 0);
+	mode = "normal";
+	console.log("PASS sixty screenshot actions preserve tool pairs across two native summaries");
+
 	smart = { ...smart, enabled: false }; await send(agent, user("capture")); assert.equal(offloads(agent.session).length, 2); assert.equal(toolRuns, 14);
 	console.log("PASS image recovery remains active when Smart compaction is off");
 	const newestBatch = await create("protected-batch"); const before = calls.length; await send(newestBatch, user("inspect batch", Array.from({ length: 13 }, (_, n) => image(100 + n))));

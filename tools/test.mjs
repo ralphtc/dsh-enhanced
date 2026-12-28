@@ -20,7 +20,12 @@ try {
       if (error.code !== "EEXIST" || realpathSync(link) !== modules) throw error;
     }
   }
-  const tests = readdirSync(join(root, "test")).filter(f => f.endsWith(".test.mjs")).sort();
+  // Each supported host must run the suite against its own compaction contract.
+  const { nativePressure } = await import("../lib/compaction.js");
+  const legacy = ["compaction", "compaction-checkpoint", "compaction-controls", "compaction-safety"].map(id => id + ".test.mjs");
+  const tests = readdirSync(join(root, "test")).filter(f => f.endsWith(".test.mjs") &&
+    (nativePressure ? !legacy.includes(f) : f !== "compaction-host.test.mjs")).sort();
+  console.log("Testing compaction contract:", nativePressure ? "native pressure" : "legacy scheduler");
   if (!tests.length) throw Error("No tests found");
   const args = process.argv.includes("--guarded")
     ? ["test/edit-checks-native.test.mjs", "--guarded"]

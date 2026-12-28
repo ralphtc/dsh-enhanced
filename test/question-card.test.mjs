@@ -22,6 +22,14 @@ const panel = document.querySelector('style[data-plugin-css="dsh-enhanced/sessio
 assert.match(panel.textContent, /width <= 767px/);
 assert.match(panel.textContent, /prefers-reduced-motion: reduce/);
 assert.match(panel.textContent, /data-session-panel-toggle/);
+const settings = document.querySelector('style[data-plugin-css="dsh-enhanced/settings-controls.css"]').textContent;
+const wrap = settings.match(/([^{}]+)\{[^{}]*flex-wrap:\s*wrap[^{}]*\}/g);
+for (const anchor of ['<button aria-haspopup="menu">After edits</button>', '<span><button aria-haspopup="menu">After edits</button></span>']) {
+  const row = document.createElement("div");
+  row.className = "dshe-settings-subrow";
+  row.innerHTML = "<span>Report errors</span>" + anchor;
+  assert(wrap.some(rule => row.matches(rule.split("{")[0].trim())), "dropdown rows must wrap with or without a host menu wrapper");
+}
 assert.equal(install(), undefined, "duplicate installation does not take ownership of another stylesheet");
 assert.equal(selector, "[data-question-key] > section");
 assert(!/[A-Za-z0-9]{6}_[a-z]/.test(css), "no generated CSS-module class names");

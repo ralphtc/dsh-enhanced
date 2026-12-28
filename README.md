@@ -2,7 +2,7 @@
 
 DSH Enhanced brings everyday improvements to **DeepSeek Harness Web**, from organizing chats and project work to reading documents, recovering conversations and managing long sessions.
 
-**Release candidate 3.24.0-rc.7** · [Feature guide](docs/FEATURES.md) · [Settings](docs/SETTINGS.md) · [Installation and upgrades](docs/INSTALL.md) · [Data and permissions](docs/PRIVACY.md)
+**Release candidate 3.24.0-rc.8** · [Feature guide](docs/FEATURES.md) · [Settings](docs/SETTINGS.md) · [Installation and upgrades](docs/INSTALL.md) · [Data and permissions](docs/PRIVACY.md)
 
 ## What you can do
 
@@ -13,7 +13,7 @@ DSH Enhanced brings everyday improvements to **DeepSeek Harness Web**, from orga
 | **Manage long sessions** | Restore earlier requests after compaction, limit repeated screenshots and choose when to continue automatically. Enable result recall for a session when you need to revisit earlier tool output. |
 | **Read and preview files** | Ask for specific pages of a text-based PDF, compare screenshots, or play supported audio and video directly in the conversation. |
 | **Review changes** | Ask a separate read-only agent for a `/review`. Catch syntax errors and the project’s own new type and lint errors after edits, link requirements to test runs and see when a later edit makes a result stale. Inspect ZIP contents before handing off a project. |
-| **Control delegation** | Set a separate agent limit for each model in **Settings → Models**. The total includes the main agent. Leave a model unchanged to keep DSH’s own limit. |
+| **Control delegation** | Set a separate agent limit for each model in **Settings → Models**. The total includes the main agent, so a limit of 1 keeps a model working alone. Leave a model unchanged to keep DSH’s own limit. |
 | **Manage the host** | Check compaction activity and restart or shut down DSH with confirmation and an active-work check. |
 
 | [Chat and Work](media/README.md#chat-and-recovery) | [Recover a conversation](media/screens/recycle-bin.png) |
@@ -22,12 +22,12 @@ DSH Enhanced brings everyday improvements to **DeepSeek Harness Web**, from orga
 
 ## Get started
 
-Choose the plugin `.tgz` and its checksum from [GitHub Releases](https://github.com/ralphtc/dsh-enhanced/releases). [Read the RC.7 upgrade notes](docs/INSTALL.md#upgrading-to-rc7) before you start.
+Choose the plugin `.tgz` and its checksum from [GitHub Releases](https://github.com/ralphtc/dsh-enhanced/releases). [Read the RC.8 upgrade notes](docs/INSTALL.md#upgrading-to-rc8) before you start.
 
 1. Back up the Web profile. Keep the installation archive in a stable folder on the DSH host.
 2. Select the archive in **Plugins → Add plugin**, or run this command on the host.
    ```sh
-   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.7.tgz" --offline --ignore-scripts
+   dsh plugin --profile web add "/path/to/dsh-enhanced-3.24.0-rc.8.tgz" --offline --ignore-scripts
    ```
 3. When active work finishes, restart DSH Web and refresh the page. Open a new conversation and choose **Chat** or **Work**.
 
@@ -39,7 +39,7 @@ Open **Settings → General → [Enhanced features](docs/SETTINGS.md#enhanced-fe
 
 In **Settings → General**, adjust continuation, screenshot history, task reminders and checks. Use **Settings → Recycle Bin** to restore a conversation and **Settings → DSH controls** for server actions.
 
-Fresh installs keep the host’s presets. [Smart Compaction](docs/INSTALL.md#smart-compaction) needs a participating preset. Automatic continuation, result recall and optional llama-swap management start off. If an older version supplied custom presets, read the [upgrade guide](docs/INSTALL.md#upgrade-and-remove) first.
+Fresh installs keep the host’s presets. DSH 0.4 decides when to compact. On DSH 0.3, [Smart Compaction](docs/INSTALL.md#smart-compaction) needs a participating preset. Automatic continuation, result recall and optional llama-swap management start off. If an older version supplied custom presets, read the [upgrade guide](docs/INSTALL.md#upgrade-and-remove) first.
 
 [See the interface and media switches](media/screens/features.png) · [See the context and tool controls](media/screens/tools.png)
 
@@ -52,6 +52,6 @@ The demo uses scripted replies in DSH Web. The agent runs a real Node test, fixe
 
 ## Compatibility
 
-RC.7 targets DSH Web 0.3.0-rc.4 with Node.js 24.24.0 on Linux x64. No companion plugin, dedicated GPU or specific model is required. Desktop and other platforms remain unverified.
+RC.8 supports DSH Web 0.3.0-rc.4 and 0.4.0-rc.1 with Node.js 24.24.0 on Linux x64. No companion plugin, dedicated GPU or specific model is required. Desktop and other platforms remain unverified.
 
 [Build and test from source](docs/INSTALL.md#build-and-test) · [Optional dependencies](docs/INSTALL.md#install-a-bundle) · [MIT license](LICENSE) · [Third-party notices](docs/NOTICES.md)

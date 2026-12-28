@@ -33,12 +33,33 @@ test("legacy tuning requires an explicit switch", () => {
   const plugins = parseEntryYaml(result.stdout)[0].config.plugins;
   assert.equal(plugins.find(p => p.id === "tool-web").config.fetchTimeoutMs, 90000);
   assert.equal(plugins.find(p => p.id === "tool-ask-user").config.mode, "timed");
-  assert.equal(plugins.find(p => p.id === "compaction").config[0].config.maxTokens, 16384);
+  const config = plugins.find(p => p.id === "compaction").config[0].config;
+  assert.equal(config.maxTokens, 16384);
+  const modern = !!require("@deepseek-ai/dsh-compaction-basic").BasicCompactionEngine.Config.dict.maxPressureFailures;
+  assert.equal(config.smart, modern ? undefined : true);
+  assert.equal(config.headroomTokens, modern ? undefined : 4096);
 });
 test("no output for missing, unsafe or duplicate preset names", () => {
   for (const args of [[], ["standard", "standard"], ["../standard"], ["--all"], ["--legacy"]]) {
     const result = run(...args);
     assert.equal(result.status, 2);
     assert.equal(result.stdout, "");
+  }
+});
+test("compaction timing and retention stay with a host that schedules them itself", () => {
+  const modern = !!require("@deepseek-ai/dsh-compaction-basic").BasicCompactionEngine.Config.dict.maxPressureFailures;
+  if (!modern) return;
+  for (const flags of [[], ["--legacy"]]) {
+    const result = run(...flags, ...ids);
+    assert.equal(result.status, 0, result.stderr);
+    for (const [index, row] of parseEntryYaml(result.stdout).entries()) {
+      const engine = plugins => plugins.find(p => p.id === "compaction").config.find(p => p.id === "compaction-basic").config ?? {};
+      const source = require.resolve("@deepseek-ai/dsh-web-app/presets/" + ids[index] + ".patch.yml");
+      const stock = engine(parseEntryYaml(readFileSync(source, "utf8"))[0].insert[0].config.plugins);
+      const { maxTokens, ...rest } = engine(row.config.plugins);
+      const { maxTokens: stockMax, ...stockRest } = stock;
+      assert.deepEqual(rest, stockRest);
+      assert.equal(maxTokens, flags.length ? 16384 : stockMax);
+    }
   }
 });

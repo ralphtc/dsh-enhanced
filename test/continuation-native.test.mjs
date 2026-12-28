@@ -20,7 +20,7 @@ import Typert from "@deepseek-ai/dsh-typert-registry";
 import { PiAiAdapter } from "@deepseek-ai/dsh-llm-pi-ai";
 import { createProvider } from "@earendil-works/pi-ai/models";
 import { convertMessages } from "@earendil-works/pi-ai/api/openai-completions";
-import Engine from "../lib/compaction.js";
+import Engine, { nativePressure } from "../lib/compaction.js";
 import { bindPreferences } from "../lib/compaction-preferences.js";
 import { registerContinuation, bindContinuationPreferences, saveContinuationPreferences, continuationSettings, continuationCandidate, carriedReasoning, REASONING_CARRY_CHARS, CONTINUATION_SOURCE, SHORTENED_NOTICE } from "../lib/continuation.js";
 
@@ -97,7 +97,7 @@ try {
 	ctx.reflect.provide("fs", {}); ctx.reflect.provide("remoteAccess", { allows: () => true });
 	ctx.reflect.provide("typertGateway", { getPendingRemoteEvents: () => [] });
 	ctx.reflect.provide("workspaceRegistry", { archivedSessionIds: [], pinnedSessionIds: [], list: () => [] });
-	await mount(Engine, { thresholdRatio: .9, headroomTokens: 4096, maxTokens: 16384 });
+	await mount(Engine, { thresholdRatio: nativePressure ? .7 : .9, headroomTokens: 4096, maxTokens: 16384 });
 	await mount(Loop); await mount(SessionController);
 	ctx.tools.register(defineTool({ name: "fixture_tool", description: "In-memory fixture", parameters: {}, output: { schema: { type: "string" }, render: (_args, value) => [{ type: "text", text: value }] }, async execute() { toolRuns++; if (heldTool) { heldTool.started = true; await heldTool.promise; } return "done"; } }));
 	const routes = [];
