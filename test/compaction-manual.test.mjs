@@ -95,9 +95,7 @@ try {
  const a = await agentFor("manual-disconnect", { size: 20000 });
  assert(engine.manualAgents.has(a), "real agent/created installs exactly this backend's command shadow");
  assert.match(ctx.commands.find(a, "compact").description, /disconnect/);
- await command(a,"/criteria set superseded");
- await command(a,"/criteria set preserve current choice");
- await command(a,"/criteria exclude no additional calls");
+ for (const objective of ["superseded", "preserve current choice"]) a.session.append("goal/change", { goal: { id: "one", objective, phase: "active" } });
  mode = "hold";
  const client = new AbortController(), before = [...a.session.surface.nodes];
  const started = await command(a, "/compact", client.signal);
@@ -117,11 +115,10 @@ try {
  assert.equal(latest(a).status, "completed"); assert.equal(latest(a).phase, "Checkpoint saved");
  assert(a.session.surface.nodes.length < before.length);
  const note = reviewMessage(a.session,{restore:true,tasks:true,evidence:true,integrity:true,artifacts:true,reminders:false});
- assert.match(note.content[0].text,/absent in summary.*criteria, exclusions/);
+ assert.match(note.content[0].text,/absent in summary\): objective/);
  assert.match(note.content[0].text,/preserve current choice/);
- assert.match(note.content[0].text,/no additional calls/);
- assert.doesNotMatch(note.content[0].text,/Acceptance criteria: "superseded"/);
- console.log("PASS restored current pins after a live native checkpoint that omitted both");
+ assert.doesNotMatch(note.content[0].text,/superseded/);
+ console.log("PASS restored the current goal after a live native checkpoint that omitted it");
  const summary = events(a.session).find(e => e.type === "compaction/summary");
  assert.deepEqual(latest(a).model, { provider: summary.data.provider, model: summary.data.model });
  assert.equal(summary.data.model, "small");

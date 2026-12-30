@@ -48,20 +48,13 @@ test("native job settlement alone never counts as verification, and notices expi
 	assert.match(renderReview(taskState(session),{evidence:true,tasks:true},true),/through #2[\s\S]*check exit unverified/);
 	add("tool/call",{name:"bash",arguments:{command:"pytest"},callId:"c"});
 	add("plugin:dsh-enhanced/quality",{version:1,callId:"c",kind:"check",name:"pytest",exit:1});
-	const hooks={},commands={},messages=[],agent={session,inbox:{nextStep:[],nextTurn:[]},steer:m=>messages.push(m),followup:m=>messages.push(m)};
-	const ctx={inject:(_,fn)=>fn(ctx),on:(k,fn)=>hooks[k]=fn,commands:{register:c=>commands[c.name]=c}};
+	const hooks={},messages=[],agent={session,inbox:{nextStep:[],nextTurn:[]},steer:m=>messages.push(m)};
+	const ctx={inject:(_,fn)=>fn(ctx),on:(k,fn)=>hooks[k]=fn};
 	registerTaskQuality(ctx,()=>{});
 	const stop=()=>hooks["agent/turn-stopping"]({agent,turn:1});
 	agent.inbox.nextTurn.push({});stop();assert.equal(messages.length,0);agent.inbox.nextTurn=[];
 	stop();stop();assert.equal(messages.length,1);
 	add("turn/start");assert.equal(completionGap(taskState(session)),undefined);
-	return (async()=>{
-		for(const mode of ["status","fake","project","changes","deliverables"]) {
-			const reply=await commands.verify.handler({agent,rawInput:mode});
-			assert.equal(reply.kind,mode==="fake"?"error":"success");
-		}
-		assert.equal(messages.length,4);
-	})();
 });
 
 test("restore long middle requirements inside the original ceiling",()=>{

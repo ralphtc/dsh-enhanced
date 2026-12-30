@@ -20,7 +20,7 @@ test("documentation covers settings, registered commands and tools", () => {
   const sources = readdirSync("lib").map(f => text(join("lib", f))).join("\n");
   const names = sources.matchAll(/(?:defineTool\(|commands\.register\()\{\s*name:\s*"([^"]+)"/g);
   const registered = new Set(Array.from(names, m => m[1]));
-  assert.ok(registered.size >= 11);
+  assert.deepEqual([...registered].sort(), ["compact", "read_pdf", "restart_dsh", "review"]);
   for (const name of registered) assert.ok(features.includes(name), "Undocumented registration " + name);
 });
 

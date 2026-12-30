@@ -10,6 +10,7 @@ import * as StorageDomain from '@deepseek-ai/dsh-storage-domain';
 import {uiPreferencesPlugin,bindUiPreferences,saveUiPreferences,uiPreferenceSnapshot,registerUiPreferences} from '../lib/ui-preferences.js';
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'dsh-enhanced-ui-'));
 try{
+ let changed=0;
  for(const[index,expected]of [[0,false],[1,true]]){
   const ctx=new Context(),fibers=[];
   try{for(const[plugin,config]of [[Storage],[StorageJson,{root:path.join(root,'storage')}],[StorageDomain,{backend:'json'}],[uiPreferencesPlugin]]){const fiber=ctx.plugin(plugin,config);fibers.push(fiber);await fiber.await();}assert.equal(uiPreferenceSnapshot().hideDeepseekLogin,expected);if(!index) {
@@ -18,6 +19,7 @@ try{
    const work=uiPreferenceSnapshot().agentWorkDefaults;
    assert.ok(Object.entries(features).every(([k,v])=>k==="answeredNote" || (k in work ? v===work[k] : v===true)));
    for (const key of ["completionSound","turnUndo","projectChecks","editHints","reviewCommand"]) assert.equal(work[key],true);
+   assert.equal(work.completionWhen,"background","no sound while DSH is in front");
    await saveUiPreferences({features:{...work,undoDays:30,reviewInstructions:"Focus on tests"}});
    for (const value of [{undoDays:2},{undoStorage:"2"},{checkWhen:"never"},{completionTone:"horn"},{reviewInstructions:"x".repeat(1001)}]) await assert.rejects(saveUiPreferences({features:value}),error=>error.status===400);
    await Promise.all([saveUiPreferences({features:{chatSidebar:false}}),saveUiPreferences({features:{read_pdf:false,answeredNote:"facts"}})]);
@@ -26,10 +28,12 @@ try{
    assert.equal(images.batchReuse,false);assert.equal(images.cachePreview,false);
    await saveUiPreferences({hideDeepseekLogin:false,images:{...images,cachePreview:true,batchReuse:true}});
    await assert.rejects(saveUiPreferences({hideDeepseekLogin:true,quality:{...quality,customChecks:"invalid;tool"}}),error=>error.status===400);
-   await saveUiPreferences({hideDeepseekLogin:true,quality:{...quality,sensitivity:"patient",idleSeconds:10,repeatFailures:false,keepLinked:false,verificationView:false,adaptiveOutput:false,outputRecovery:false,retryReads:false,coverage:false,readChanges:false,integrity:false,artifacts:false,differential:false,customChecks:"validator,api.verify"}});
+   await saveUiPreferences({hideDeepseekLogin:true,quality:{...quality,sensitivity:"patient",idleSeconds:10,repeatFailures:false,verificationView:false,retryReads:false,readChanges:false,integrity:false,artifacts:false,differential:false,customChecks:"validator,api.verify"}});
   } else {
    assert.equal(uiPreferenceSnapshot().images.batchReuse,true);assert.equal(uiPreferenceSnapshot().images.cachePreview,true);
    const saved=uiPreferenceSnapshot().quality;
+   for(const gone of ['keepLinked','coverage','outputRecovery','adaptiveOutput']) assert.ok(!(gone in saved));
+   assert.ok(!('tile' in uiPreferenceSnapshot().images));assert.ok(!('inspect_images' in uiPreferenceSnapshot().features));
    const f=uiPreferenceSnapshot().features;
    assert.equal(f.answeredNote,"facts");
    assert.equal(f.undoDays,30);assert.equal(f.reviewInstructions,"Focus on tests");
@@ -41,12 +45,25 @@ try{
    assert.equal(f.inlineImages,true);
    assert.equal(saved.sensitivity,"patient");assert.equal(saved.idleSeconds,10);assert.equal(saved.repeatFailures,false);
    assert.equal(saved.customChecks,"validator,api.verify");
-   for(const key of ["keepLinked","verificationView","adaptiveOutput","outputRecovery","coverage","retryReads","integrity","artifacts","differential","readChanges"]) assert.equal(saved[key],false);
+   for(const key of ["verificationView","retryReads","integrity","artifacts","differential","readChanges"]) assert.equal(saved[key],false);
   }
   }
   finally{for(const fiber of fibers.reverse())await fiber.dispose();}
   assert(!uiPreferenceSnapshot().available);
+  // Records from earlier versions hold settings of features that are gone. They must load and keep everything else.
+  if(!index) for(const name of fs.readdirSync(path.join(root,'storage'),{recursive:true}).map(String)) {
+   const file=path.join(root,'storage',name);
+   if(!/dsh_enhanced_(ui|features)[^/]*\.json$/.test(name)) continue;
+   const record=JSON.parse(fs.readFileSync(file,'utf8'));
+   if(name.includes('features')) Object.assign(record.global,{inspect_images:false,verify_package:true,recall_result:false});
+   else {
+    assert.equal(record.global.images.tile,448,'an earlier version can still read the image settings');
+    record.global.videoDataSaver='on';record.global.images.tile=512;Object.assign(record.global.quality,{keepLinked:false,coverage:true,outputRecovery:false,adaptiveOutput:true});
+   }
+   fs.writeFileSync(file,JSON.stringify(record));changed++;
+  }
  }
+ assert.equal(changed,2);
  console.log('PASS UI preference defaults visible and persists through real native-storage disposal/reopen independently of compaction');
  for(const value of [null,{},[],{hideDeepseekLogin:'true'},{hideDeepseekLogin:true,enabled:false}])await assert.rejects(saveUiPreferences(value),error=>error.status===400);
  let stored={hideDeepseekLogin:false},fail=false;
@@ -58,7 +75,7 @@ try{
   await saveUiPreferences({hideDeepseekLogin:false});
   for (const invalid of [{idleSeconds:0},{idleSeconds:60},{sensitivity:"wrong"},{protectActivity:0}])
    await assert.rejects(saveUiPreferences({hideDeepseekLogin:false,quality:{...quality,...invalid}}),e=>e.status===400);
-  assert.deepEqual(uiPreferenceSnapshot().quality,{adaptiveRestore:true,archiveReview:true,archiveGuard:true,completionReview:true,discovery:true,deliveryChecks:true,recoveryHints:true,progressGuard:true,repeatFailures:true,excludePolling:true,sensitivity:"balanced",protectActivity:true,deferRestart:true,idleSeconds:5,keepLinked:true,verificationView:true,outputRecovery:true,adaptiveOutput:true,coverage:true,retryReads:true,readChanges:true,artifacts:true,integrity:true,differential:true,...quality});
+  assert.deepEqual(uiPreferenceSnapshot().quality,{adaptiveRestore:true,archiveReview:true,archiveGuard:true,completionReview:true,discovery:true,deliveryChecks:true,recoveryHints:true,progressGuard:true,repeatFailures:true,excludePolling:true,sensitivity:"balanced",protectActivity:true,deferRestart:true,idleSeconds:5,verificationView:true,retryReads:true,readChanges:true,artifacts:true,integrity:true,differential:true,...quality});
   await assert.rejects(saveUiPreferences({hideDeepseekLogin:true,quality:{...quality,tasks:1}}),error=>error.status===400);
   fail=true;await assert.rejects(saveUiPreferences({hideDeepseekLogin:true}));assert(!uiPreferenceSnapshot().hideDeepseekLogin);fail=false;
   const response=()=>({status:0,headers:{},body:'',writeHead(status,headers={}){this.status=status;this.headers=headers;},end(body){this.body=body;}});let handler,route;

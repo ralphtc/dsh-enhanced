@@ -110,7 +110,7 @@ try {
 	await send(reader, user("capture read duplicate"));
 	assert.equal(retained(reader.session).length, 1);
 	assert.equal(calls.at(-1).count, 1);
-	assert.ok(reader.session.deriveMessages().some(m => m.content.some(b => b.type === "text" && b.text.includes("Exact match for visible"))));
+	assert.ok(reader.session.deriveMessages().some(m => m.content.some(b => b.type === "text" && b.text.includes("same as when read_image showed it above"))));
 	const firstRead = events(reader.session).find(e => e.type === "tool/result");
 	reader.session.append("image/offload", { targets: [{ seq: firstRead.seq, imageIndexes: [0] }] });
 	await send(reader, user("capture read duplicate"));

@@ -85,41 +85,25 @@ test("presented deliverables remain distinct from edits and warnings use the typ
 	assert(!JSON.stringify(edit).includes("theirs"));
 });
 
-test("explicit pins survive a turn boundary even with milestone reminders disabled", () => {
-	const f=fixture(), opts={...on, reminders:false};
-	f.record({kind:"criteria",criteria:"Preserve dates",exclusions:"No external upload"});
-	f.add("turn/end");
-	const pin=reviewMessage(f.session,opts);
-	assert.match(pin.content[0].text,/Preserve dates[\s\S]*No external upload/);
-	f.add("user/message",pin);
-	f.record({kind:"criteria",criteria:"",exclusions:""});
-	f.add("compaction/summary");
-	const clear=reviewMessage(f.session,opts);
-	assert.match(clear.content[0].text,/cleared/);
-	assert.doesNotMatch(clear.content[0].text,/Preserve dates/);
-});
-
 test("named verifiers require explicit structured results, never text or tool success",()=>{
 	const exec={name:"validator"};
 	const tools=["validator"];
 	const result={value:{verification:{status:"partial"}}};
 	assert.equal(evidence(exec,result),undefined);
-	assert.deepEqual(evidence(exec,result,{},tools),{kind:"check",name:"validator",status:"partial"});
+	assert.deepEqual(evidence(exec,result,tools),{kind:"check",name:"validator",status:"partial"});
 	for(const value of [true,"passed",{verification:{status:"ok"}},{text:"passed"}])
-		assert.equal(evidence(exec,{value},{},tools),undefined);
-	assert.equal(evidence(exec,{...result,isError:true},{},tools),undefined);
-	assert.equal(evidence({...exec,parent:{}},result,{},tools),undefined);
+		assert.equal(evidence(exec,{value},tools),undefined);
+	assert.equal(evidence(exec,{...result,isError:true},tools),undefined);
+	assert.equal(evidence({...exec,parent:{}},result,tools),undefined);
 });
 
-test("information-only invocations are never checks, including custom rules and replay", async () => {
-	const {createHash}=await import("node:crypto");
+test("information-only invocations are never checks, including replay", () => {
 	const f=fixture();
 	for (const command of ["npm test -- --help","pytest --collect-only","pytest --co","cargo test --no-run",
 		"cargo test -- --list","dotnet test --list-tests","npm test -- '--listTests'","make test -n",
 		"go test -list .","tsc --noEmit --showConfig","npm run build -- --dry-run","npm test -- --version"]) {
-		const rules={[createHash("sha256").update(command).digest("hex")]:"custom"};
 		assert.equal(checkKind(command),undefined,command);
-		assert.equal(evidence({name:"bash",arguments:{command}},{value:{exitCode:0}},rules),undefined);
+		assert.equal(evidence({name:"bash",arguments:{command}},{value:{exitCode:0}}),undefined);
 		f.add("tool/call",{name:"bash",callId:command,arguments:JSON.stringify({command})});
 		f.record({kind:"check",callId:command,name:"custom",exit:0});
 	}

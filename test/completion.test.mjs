@@ -10,7 +10,7 @@ function clientHelpers() {
 	vm.runInContext(readFileSync(new URL("../lib/client.js", import.meta.url), "utf8"), context);
 	return row.factory(() => ({})).__testing;
 }
-const { completionSound: { createChime, claimSound, muteSound, watchCompletions }, createUndoStore } = clientHelpers();
+const { completionSound: { createChime, claimSound, muteSound, watchCompletions }, tabCount: { unreadSessions, createTitleCount }, createUndoStore } = clientHelpers();
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
 function host() {
@@ -70,6 +70,29 @@ test("a window in front keeps the other tabs silent, and unwanted sounds are nev
 		wants: (state, turn) => { seen.push([state.seconds, turn]); return false; }, claim: async id => { claimed.push(id); return true; }, play: async () => { claimed.push("played"); } });
 	rows = new Map([["a", { running: false }]]); listener(); await wait(20);
 	assert.deepEqual(seen, [[3, "a:4"]]); assert.deepEqual(claimed, []);
+});
+
+test("the tab counts what the sidebar marks: finished or waiting sessions, once each", () => {
+	const row = extra => ({ title: "x", running: false, ...extra }), unread = { completionUnread: true };
+	const byId = { done: row(), failed: row(), asks: row({ running: true }), works: row({ running: true }), again: row({ running: true }), read: row(), blank: row({ blank: true }), old: row(), child: row({ origin: "subagent", running: true }), leads: row() };
+	const statuses = new Map([["done", unread], ["failed", { ...unread, completionFailed: true }], ["asks", { running: true, pendingInteraction: { kind: "approval" } }], ["works", { running: true }], ["again", { ...unread, running: true }],
+		["read", { completionUnread: false }], ["blank", unread], ["old", unread], ["child", { ...unread, running: true }], ["leads", unread], ["deleted for good", unread]]);
+	const sessions = { byId, projectionsBySession: { leads: { values: { subagentCatalog: [{ id: "child" }] } } } }, ready = { phase: "ready", archivedSessionIds: ["old"] };
+	assert.equal(unreadSessions(statuses, sessions, ready), 3, "done, failed and asks");
+	byId.child.running = false; statuses.set("child", unread); assert.equal(unreadSessions(statuses, sessions, ready), 4, "its subagent finished too");
+	assert.equal(unreadSessions(statuses, sessions, { phase: "loading" }), 0, "archived sessions are not known yet"); assert.equal(unreadSessions(new Map(), undefined, ready), 0);
+});
+
+test("the number stays in front while DSH renames the tab, and leaves nothing behind", () => {
+	let changed, title = "Room — DSH", closed = 0, writes = 0;
+	// Browsers trim the name and collapse its spaces when it is read.
+	const page = { querySelector: () => ({}), get title() { return title.trim().replace(/\s+/g, " "); }, set title(value) { title = value; writes++; changed?.(); } };
+	const count = createTitleCount(page, class { constructor(fn) { changed = fn; } observe() {} disconnect() { closed++; changed = null; } });
+	assert.equal(writes, 0); count.set(2); assert.equal(page.title, "(2) Room — DSH");
+	page.title = "Desk  plan — DSH"; assert.equal(page.title, "(2) Desk plan — DSH"); count.set(1); assert.equal(page.title, "(1) Desk plan — DSH");
+	page.title = "(1) My list — DSH"; assert.equal(page.title, "(1) (1) My list — DSH", "a session may have a number of its own"); count.set(0); assert.equal(page.title, "(1) My list — DSH");
+	page.title = ""; count.set(3); assert.equal(page.title, "(3)"); page.title = "Room — DSH"; assert.equal(page.title, "(3) Room — DSH");
+	const before = writes; count.set(3); assert.equal(writes, before); count.close(); assert.equal(page.title, "Room — DSH"); assert.equal(closed, 1);
 });
 
 test("work time covers turns that follow at once", async t => {

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import sharp from "sharp";
-import { compose, replaceRepeat } from "../lib/visual-context.js";
+import { replaceRepeat } from "../lib/visual-context.js";
 import { visualPlan } from "../lib/image-budget.js";
 
 test("same-batch repeats, stale projections, grouped retention and adapter pricing", () => {
@@ -41,27 +40,6 @@ test("captures scale with the route's budget, the screens of one capture stay to
 	const mixed=[["upload.png","shot_aa_1.jpg","shot_aa_2.jpg","shot_aa_3.jpg"],["shot_bb.jpg"],["shot_cc.jpg"]];
 	assert.deepEqual(plan(mixed).targets,[{seq:0,imageIndexes:[1,2,3]}],"the screens of a capture leave together, without the upload");
 	assert.equal(plan(mixed.slice(0,2)).removed,0,"the newest two captures stay, whatever they cost");
-});
-test("two nearly identical frames yield a comparison crop while preserving originals",async()=>{
-	const refs=[0,1].map(attachmentId=>({attachmentId}));
-	const base=await sharp({create:{width:180,height:100,channels:3,background:"#000"}}).png().toBuffer();
-	const b=await sharp(base).composite([{input:{create:{width:10,height:4,channels:3,background:"#fff"}},left:25,top:21}]).png().toBuffer();
-	let sheet;
-	const store={readImage:async ref=>({data:ref.attachmentId?b:base}), saveImage:async x=>{sheet=x.data;return x;}};
-	const r=await compose(store,refs,{action:"compare"},null,128);
-	assert.match(r.note,/40 pixels differ/);
-	assert.equal((await sharp(sheet).metadata()).width,256);
-	assert.equal((await sharp(base).metadata()).width,180);
-});
-
-test("explicit consolidation keeps endpoints and motion, never mutating source IDs",async()=>{
-	const frames=await Promise.all(["red","red","blue","blue","blue"].map(background=>sharp({
-		create:{width:32,height:32,channels:3,background}}).png().toBuffer()));
-	const refs=frames.map((_,attachmentId)=>({attachmentId}));
-	const result=await compose({readImage:async r=>({data:frames[r.attachmentId]}),saveImage:async x=>x},
-		refs,{action:"consolidate"},undefined,128);
-	assert.match(result.note,/positions 1, 3, 5 in order/);
-	assert.equal(refs.length,5);
 });
 
 test("reported cache drops require comparable, explicit disjoint usage counters",async()=>{
@@ -106,23 +84,11 @@ test("broader reuse is opt-in, same tool and step, single successful image only"
 	assert.deepEqual(visualPlan(session,null,{batchReuse:true,keep:2,share:4,adaptive:false},{turn:2,step:2}).targets,[]);
 	const expected=[{seq:3,imageIndexes:[0]}];
 	assert.deepEqual(plan(true),expected);
-	add("other");add("inspect_images");add("inspect_images");
+	add("other");
 	for(const opts of [{user:true},{error:true},{multi:true},{offloaded:true},{step:3},{ref:{height:6}},
 		{ref:{bytes:31}},{ref:{attachmentId:"sha256:"+"e".repeat(64)}},{ref:{mediaType:"image/jpeg"}}]) add(undefined,opts);
 	assert.deepEqual(plan(true),expected);
 	assert.equal(events[3].data.message.content[0].text,"result 2");
 	events[1].data.message.content[1].offloaded=true;
 	assert.deepEqual(plan(true),[]);
-});
-
-test("explicit crop preserves pixel detail and rejects invalid geometry",async()=>{
-	const data=await sharp({create:{width:64,height:40,channels:3,background:"red"}}).png().toBuffer();
-	const store={readImage:async()=>({data}),saveImage:async ref=>ref};
-	const crop=region=>compose(store,[{}],{action:"crop",region},undefined,128);
-	const result=await crop([4,2,11,10]);
-	const meta=await sharp(result.refs[0].data).metadata();
-	assert.deepEqual([meta.width,meta.height],[11,10]);
-	for(const region of [[1,1,64,40],[-1,0,2,2],[0,0,1.5,2],[0,0,1,0],[],null])
-		await assert.rejects(crop(region),/crop/i);
-	assert.equal((await sharp(data).metadata()).width,64);
 });

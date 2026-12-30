@@ -10,7 +10,7 @@ const host = resolve(process.env.DSH_INSTALL_DIR);
 const created = [];
 const home = mkdtempSync(join(tmpdir(), "enhanced-home-"));
 try {
-  for (const name of ["@deepseek-ai", "@earendil-works", "sharp"]) {
+  for (const name of ["@deepseek-ai", "@earendil-works"]) {
     const modules = realpathSync(join(host, "node_modules", name));
     const link = join(root, "node_modules", name);
     try {

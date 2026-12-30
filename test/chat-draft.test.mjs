@@ -13,7 +13,7 @@ function store(initial) {
 	return { getSnapshot: () => value, subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 		set(next) { value = next; for (const fn of listeners) fn(); }, update(fn) { fn(value); for (const listener of listeners) listener(); } };
 }
-const React = { createContext: value => ({ value }), memo: value => value, forwardRef: value => value,
+const React = { createElement: (type, props, ...children) => ({ type, props, children }), createContext: value => ({ value }), memo: value => value, forwardRef: value => value,
 	useRef: value => ({ current: value }), useState: value => [typeof value === "function" ? value() : value, () => {}],
 	useMemo: fn => fn(), useCallback: fn => fn, useEffect() {}, useImperativeHandle() {},
 	useSyncExternalStore(subscribe, snapshot) { subscribe(() => {}); return snapshot(); } };
