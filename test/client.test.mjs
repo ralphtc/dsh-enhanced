@@ -395,6 +395,7 @@ const mod = specs[0].factory((name) => {
   if (name === "react") return React;
   if (name === "react-dom") return { createPortal: element => element };
   if (name === "@deepseek-ai/dsh-client-ui-primitives/client") return {
+    Tooltip: "tooltip", IconDownloadOutlineRegular: "download-icon",
     MarkdownText: "markdown", FileTypeIcon: "file-type-icon",
     useMarkdownDelegate: () => ({ fileImages: { resolve: resolvePresentedImage } }),
     Menu: "menu", MenuItemButton: "menuitem", Modal: "modal", Button: "button", Switch: "switch", IconChevronDownOutlineRegular: "chevron-icon", IconFolderCloseRegular: "folder-icon", IconTrashOutlineRegular: "trash-icon", IconTrashOutlineMedium: "trash-icon-medium", Toast: "toast", IconWarningOutlineRegular: "warning-icon", IconRefreshOutlineMedium: "refresh-icon", IconStopFillMedium: "stop-icon"
@@ -452,6 +453,41 @@ check("restart renderer remains", registrations.some(([spec]) => spec.key === "r
   resolvePresentedImage = () => undefined;
   check("unavailable native file destinations emit no preview", render([first], "") === null);
   resolvePresentedImage = nativeResolve;
+}
+{
+  // Download on every delivered file: DSH's cards, enhanced's own media cards and the side panel's header.
+  const [onCard, inPanel] = ["deliverables.file.actions", "sidebar.right.tab.document.actions"].map(name =>
+    registrations.find(([spec]) => spec.name === name && spec.id === "dsh-enhanced.download"));
+  check("Download stands before DSH's open-with button on cards and in the side panel", onCard?.[0].order < 0 && inPanel?.[0].order < 0);
+  const card = onCard[1]({ actionUrl: "api/present.open?sessionId=s-1&seq=8&index=2", useProjection: () => undefined });
+  check("a card's download names the delivery", card.props.url === "api/dsh-enhanced.presented-media?sessionId=s-1&seq=8&index=2&view=download", card.props.url);
+  check("a file on another host offers no download", onCard[1]({ actionUrl: "api/present.open?sessionId=s-1&seq=8&index=2", useProjection: () => ({ id: "box" }) }) === null &&
+    inPanel[1]({ sessionId: "s-1", absolutePath: "/w/a.txt", hostId: "box" }) === null);
+  const panel = inPanel[1]({ sessionId: "s-1", absolutePath: "/w/my notes.txt" });
+  check("the side panel's download names the open file", panel.props.url === "api/dsh-enhanced.presented-media?sessionId=s-1&path=%2Fw%2Fmy+notes.txt&view=download" && panel.props.name === "my notes.txt");
+
+  const nativeFetch = globalThis.fetch, nativeDocument = globalThis.document, clicks = [], notices = [];
+  const contextMenus = { notify: (text, success) => notices.push([text, success]) };
+  const slots = { inject: () => {}, register: () => {} };
+  mod.apply({ get: () => undefined, slots, inject: (deps, run) => { if (deps.join() === "contextMenus") run({ contextMenus, slots }); } });
+  globalThis.document = { ...nativeDocument, documentElement: { lang: "en" }, body: { append: () => {} },
+    createElement: () => { const link = { style: {}, click: () => clicks.push([link.href, link.download]), remove: () => {} }; return link; } };
+  let answer = { ok: true };
+  globalThis.fetch = async (url, options) => { if (options.method !== "HEAD") throw new Error("the page must not read the file"); if (answer instanceof Error) throw answer; return answer; };
+  const button = mount(panel.type, panel.props);
+  const press = async () => { findEl(button.tree, el => el.type === "button").props.onClick(); await new Promise(resolve => setTimeout(resolve, 5)); button.render(); };
+  check("the button says what it downloads", findEl(button.tree, el => el.type === "button").props["aria-label"] === "Download my notes.txt");
+  await press();
+  check("the browser saves the file itself", clicks.length === 1 && clicks[0][0] === panel.props.url && clicks[0][1] === "" && notices.at(-1)[0] === "Download started" && notices.at(-1)[1] === true, { clicks, notices });
+  for (const failure of [{ ok: false }, new Error("offline")]) {
+    answer = failure;
+    await press();
+    check("a missing file or a lost connection says so and saves nothing", clicks.length === 1 && /could not be downloaded/.test(notices.at(-1)[0]) && notices.at(-1)[1] === false, notices);
+  }
+  check("the button works again after a failure", findEl(button.tree, el => el.type === "button").props.disabled === false);
+  button.dispose();
+  globalThis.fetch = nativeFetch;
+  if (nativeDocument === undefined) delete globalThis.document; else globalThis.document = nativeDocument;
 }
 {
   const previews = registrations.find(([spec]) => spec.id === "dsh-enhanced.presented-media")[1];
@@ -874,7 +910,7 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
   };
   mod.apply({ ...scope, get: () => undefined,
     inject: (dependencies, fn) => {
-      if (["sessions,locale", "locale", "uiSession,uiSession.sessionStatus", "locale,modelDirectories", "locale,sessions,workspaces,uiWorkspace,conversation,modelDirectories,layout", "documentPreviews"].includes(dependencies.join())) return;
+      if (["contextMenus", "sessions,locale", "locale", "uiSession,uiSession.sessionStatus", "uiSession,uiSession.sessionStatus,sessions,workspaces", "locale,modelDirectories", "locale,sessions,workspaces,uiWorkspace,conversation,modelDirectories,layout", "documentPreviews"].includes(dependencies.join())) return;
       check("restart row: optional native dependency", dependencies.join() === "uiConversation");
       fn(scope);
     }
@@ -1124,7 +1160,7 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
   const originalFetch = globalThis.fetch;
   const originalQueryAll = document.querySelectorAll;
   document.querySelectorAll = () => []; // No native account menu is open in this fixture.
-  let features = { chatSidebar:true, workspaceRecency:true, inlineAudio:true, inlineVideo:true, read_pdf:true, answeredNote:"profile" };
+  let features = { chatSidebar:true, workspaceRecency:true, inlineAudio:true, inlineVideo:true, visuals:true, read_pdf:true, answeredNote:"profile" };
   let agentWorkDefaults, hidden = false, reject = false, available = true, quality = { tasks:true, evidence:true, reminders:true, restore:true };
   globalThis.fetch = async (url, options) => {
     requests.push({ url, options });
@@ -1154,7 +1190,7 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     const advancedHeader = () => findEl(panel.tree, el => el.props?.className === "dshe-settings-disclosure" && el.props["data-compact"]);
     check("Task quality: primary controls are visible while tuning is collapsed", control("tasks") && control("protectActivity") && !control("retryReads") && advancedHeader().props["aria-expanded"] === false);
     advancedHeader().props.onClick(); panel.render();
-    check("Task quality: new controls available for old preferences", control("coverage").props.checked && control("retryReads").props.checked);
+    check("Task quality: new controls available for old preferences", control("verificationView").props.checked && control("retryReads").props.checked);
     check("Reliability: guards default on with legacy preferences", control("progressGuard").props.checked && control("protectActivity").props.checked && !control("deferRestart").props.disabled);
     await control("progressGuard").props.onChange(false); panel.render();
     check("Reliability: cycle controls respect master switch",control("repeatFailures").props.disabled && control("excludePolling").props.disabled && !control("recoveryHints").props.disabled);
@@ -1163,7 +1199,7 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     await control("retryReads").props.onChange(false); panel.render();
     check("Task quality: metadata retry can be disabled independently", !quality.retryReads && quality.tasks && quality.evidence);
     await control("tasks").props.onChange(false); panel.render();
-    check("Task quality: criterion control depends on task tracking", control("coverage").props.disabled && !quality.retryReads);
+    check("Task quality: the Verification tab does not depend on task tracking", !control("verificationView").props.disabled && !quality.retryReads);
     check("Task quality: switch saved without altering sibling settings", !quality.tasks && quality.restore && quality.evidence && quality.reminders);
     advancedHeader().props.onClick(); panel.render();
     check("Task quality: hiding tuning keeps edits", !control("retryReads") && !control("tasks").props.checked && !quality.retryReads);
@@ -1191,6 +1227,19 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     const media = registrations.find(([spec]) => spec.id === "dsh-enhanced.presented-media")[1];
     const renderMedia = path => media({sessionId:"s-1",turn:{data:new Map([["deliverables",{presented:[{path,seq:1,index:0}]}]])}});
     check("Features: disabled video leaves file presentation to DSH", !feature("inlineVideo").props.checked && feature("inlineAudio").props.checked && !renderMedia("demo.mp4") && renderMedia("demo.wav")?.kids.length === 1);
+    const [fence, Fence] = registrations.find(([spec]) => spec.id === "dsh-enhanced.visual");
+    const drawn = "<svg viewBox='0 0 9 9'></svg>", block = props => mount(Fence, { lang: "visual", code: drawn, streaming: false, children: "the code", ...props });
+    const box = page => findEl(page.tree, el => !!el.props?.["data-dshe-visual"]);
+    const writing = block({ streaming: true }), finished = block({}), cut = block({ code: drawn + "<script>function draw(v) {" });
+    check("Diagrams: only blocks named visual are drawn", fence.name === "conversation.chat.markdown.fence" && fence.key === "visual");
+    check("Diagrams: a block still being written waits without showing code", box(writing)?.props["data-dshe-visual"] === "writing" && !textOf(writing.tree).includes("the code"));
+    check("Diagrams: a finished block is drawn", box(finished)?.props["data-dshe-visual"] === "drawing" && !textOf(finished.tree).includes("the code"));
+    check("Diagrams: a block that was cut off shows why and its code", textOf(cut.tree).includes("cut off") && textOf(cut.tree).includes("the code"));
+    const cardOf = (key, t) => mount(rows.find(([spec]) => spec.id === "dsh-enhanced." + key)[1], { t }), onlySwitch = page => findEl(page.tree, el => el.type === "switch");
+    const drawings = cardOf("visuals", key => dictionaries.get("dsh-enhanced-ui")[key]);
+    await onlySwitch(drawings).props.onChange(false); drawings.render(); finished.render();
+    check("Diagrams: switched off on its own row, the code stays", !onlySwitch(drawings).props.checked && !feature("visuals") && finished.tree === "the code"); drawings.dispose();
+    for (const page of [writing, finished, cut]) page.dispose();
     reject = true;
     await feature("read_pdf").props.onChange(false); options.render();
     check("Features: rejected update keeps the preceding switch and reports the issue", feature("read_pdf").props.checked && textOf(options.tree).includes("fixture preference refused"));
@@ -1198,18 +1247,29 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     const [, Work] = rows.find(([spec]) => spec.id === "dsh-enhanced.agent-work");
     const older = mount(Work, { t: key => dictionaries.get("dsh-enhanced-ui")[key] });
     check("Agent work: the card stays away until the host knows its settings", !older.tree); older.dispose();
-    agentWorkDefaults = { completionSound:true, completionTone:"chime", completionVolume:"normal", completionWhen:"always", completionAfter:0, completionErrors:true, turnUndo:true, undoDays:7, undoStorage:2, undoFileSize:32, undoNotice:true, projectChecks:true, checkTypes:true, checkLint:true, checkWhen:"both", checkSeconds:90, checkShown:10, reviewCommand:true, reviewTarget:"auto", reviewSeverity:"low", reviewAfter:"ask", reviewDiff:"normal", reviewShell:true, reviewInstructions:"", editHints:true };
-    features = { ...features, ...agentWorkDefaults };
+    agentWorkDefaults = { completionSound:true, completionTone:"chime", completionVolume:"normal", completionWhen:"background", completionAfter:0, completionErrors:true, turnUndo:true, undoDays:7, undoStorage:2, undoFileSize:32, undoNotice:true, projectChecks:true, checkTypes:true, checkLint:true, checkWhen:"both", checkSeconds:90, checkShown:10, reviewCommand:true, reviewTarget:"auto", reviewSeverity:"low", reviewAfter:"ask", reviewDiff:"normal", reviewShell:true, reviewInstructions:"", editHints:true };
+    features = { ...features, ...agentWorkDefaults, tabCount: true };
     await feature("inlineAudio").props.onChange(true); options.render();
     const missing = []; const words = dictionaries.get("dsh-enhanced-ui");
     const card = mount(Work, { t: (key, values) => { if (!(key in words)) missing.push(key); return words[key]; } });
     const title = findEl(card.tree, el => el.props?.onToggle || el.props?.className === "dshe-settings-disclosure"); (title.props.onToggle || title.props.onClick)(); card.render();
     const work = key => findEl(card.tree, el => el.type === "switch" && el.props.label === words[key]);
-    check("Agent work: each feature has a switch, and its options show while it is on", ["completionSound", "turnUndo", "projectChecks", "editHints", "reviewCommand"].every(key => work(key)?.props.checked) && work("checkLint") && textOf(card.tree).includes(words.undoDays));
+    check("Agent work: each feature has a switch, and its options show while it is on", ["turnUndo", "projectChecks", "editHints", "reviewCommand"].every(key => work(key)?.props.checked) && work("checkLint") && textOf(card.tree).includes(words.undoDays));
     await work("projectChecks").props.onChange(false); card.render();
     check("Agent work: turning a feature off sends that choice alone and hides its options", requests.at(-1).options.body === '{"features":{"projectChecks":false}}' && !work("checkLint") && work("editHints"));
     await btnOf(card.tree, new RegExp("^" + words.workReset + "$")).props.onClick(); card.render();
     check("Agent work: reset restores every option", features.projectChecks && !!work("checkLint") && btnOf(card.tree, new RegExp("^" + words.workReset + "$")).props.disabled);
+    const sound = cardOf("completionSound", key => { if (!(key in words)) missing.push(key); return words[key]; });
+    const soundOptions = () => findEl(sound.tree, el => el.props?.className === "dshe-settings-disclosure");
+    check("Sound: its switch is in view and its options wait", onlySwitch(sound).props.checked && !textOf(sound.tree).includes(words.completionWhen) && !work("completionSound"));
+    soundOptions().props.onClick(); sound.render();
+    check("Sound: quiet while DSH is in front unless chosen otherwise", !!findEl(sound.tree, el => el.type === "menu" && el.props.selectedId === "background"));
+    await onlySwitch(sound).props.onChange(false); sound.render();
+    check("Sound: switched off alone, without its options", requests.at(-1).options.body === '{"features":{"completionSound":false}}' && !soundOptions());
+    check("Agent work: its reset leaves the sound alone", btnOf(card.tree, new RegExp("^" + words.workReset + "$")).props.disabled); sound.dispose();
+    const tab = cardOf("tabCount", key => { if (!(key in words)) missing.push(key); return words[key]; });
+    await onlySwitch(tab).props.onChange(false); tab.render();
+    check("Tab name: one switch of its own", requests.at(-1).options.body === '{"features":{"tabCount":false}}' && !onlySwitch(tab).props.checked && !findEl(tab.tree, el => el.props?.className === "dshe-settings-disclosure")); tab.dispose();
     check("Agent work: every label has its text", missing.length === 0); if (missing.length) console.log(missing);
     card.dispose();
     options.dispose();
@@ -1457,6 +1517,19 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
     hero = mount(Switch, { sessionId: "chatSession", t }); await buttons()[1].props.onClick();
     check("chat: a remembered Work workspace wins over the most recent", started.join() === "old");
     hero.dispose(); started.length = 0;
+    { const selection = scope.uiWorkspace.selection, list = scope.workspaces.list, all = list.value;
+      const tell = (store, value) => { store.value = value; for (const listener of [...store.listeners]) listener(); };
+      const close = async (id, before = () => {}) => { tell(selection, { sessionId: id }); started.length = 0; before(); tell(selection, {}); await Promise.resolve(); return started.join(); };
+      check("chat: after the open conversation is deleted a new one starts in the same place", await close("chatSession") === "chat" && await close("older") === "old");
+      tell(selection, {}); await Promise.resolve();
+      check("chat: one new conversation follows, not several", started.join() === "old");
+      check("chat: a folder that is gone too leaves the most recent one", await close("older", () => tell(list, { ...all, items: all.items.filter(item => item.workspaceId !== "old") })) === "new");
+      check("chat: without any folder DSH's own question stays", await close("chatSession", () => tell(list, { ...all, items: [] })) === "");
+      tell(list, all); tell(selection, { sessionId: "older" }); started.length = 0; tell(selection, {}); tell(selection, { sessionId: "recent" }); await Promise.resolve();
+      check("chat: a conversation opened at the same moment stays open", started.length === 0);
+      const Picker = view("conversation.hero.workspace"), opening = () => { const picker = mount(Picker, { open: false, anchorRef: {}, renderFactorySlot: () => null, onClose() {} }), found = !!findEl(picker.tree, el => el.props?.["data-dshe-opening"] === ""); picker.dispose(); return found; };
+      const states = [opening()]; tell(list, { ...all, phase: "loading", items: [] }); states.push(opening()); tell(list, { ...all, items: [] }); states.push(opening()); tell(list, all);
+      check("chat: the page asks for a folder only when there is none", states.join() === "true,true,false"); started.length = 0; }
     const badge = mount(Badge, { sessionId: "chatSession", t }), none = mount(Badge, { sessionId: "older", t });
     const badgeProps = view => findEl(view.tree, el => el.props["data-dshe-chat-badge"] === "")?.props;
     check("chat: the badge shows only in Chat composers", badgeProps(badge)?.["data-mode"] === "chat" && textOf(badge.tree).includes("badge") && badgeProps(none)?.["data-mode"] === "work" && badgeProps(none).inert);
@@ -1480,7 +1553,8 @@ for (const marker of ["restarted", "handled", "dismissed"]) {
       check("chat: the touch-size Workspaces chevron keeps its glyph in line with Chats",
         css.includes("[data-dshe-ws-toggle]{width:32px;height:32px;margin-inline:-8px -6px}") &&
         !css.includes('button[aria-haspopup="menu"],[data-dshe-ws-toggle]{width:32px;height:32px}')); }
-    check("chat: Chat composers hide the permission picker; the badge says read-only instead", mod.__testing.chatWork.CHAT_CSS.includes('[class*="_tools"]:has([data-dshe-chat-badge][data-mode="chat"]) [data-slot="conversation.input.permission"]'));
+    check("chat: a crowded row shortens the model name, never the badge", /\[class\*="_tools"\]:has\(\[data-dshe-chat-badge\]\[data-mode="chat"\]\),[^{}]*\{min-width:min-content\}/.test(mod.__testing.chatWork.CHAT_CSS));
+    check("chat: Chat composers show the badge instead of the permission picker", mod.__testing.chatWork.CHAT_CSS.includes('[class*="_tools"]:has([data-dshe-chat-badge][data-mode="chat"]) [data-slot="conversation.input.permission"]'));
     badge.dispose(); none.dispose();
     const Picker = view("conversation.hero.workspace");
     let picker;

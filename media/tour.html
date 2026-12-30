@@ -76,22 +76,15 @@ const chapters = [
   ]],
   ["Settings", [
     ["features", "Choose your interface", "Open General and expand Enhanced features. Choose how to organize conversations, display media and resume interrupted replies.", "Chat, navigation and playback switches in DSH Web."],
-    ["tools", "Choose agent tools", "Scroll down to turn individual tools on or off. Recall still requires /recall on in each session.", "Context controls, reminders and five agent tool switches."],
+    ["tools", "Choose agent tools", "Scroll down to turn individual tools on or off.", "Context controls, reminders and the agent tool switches."],
     ["verification-settings", "Choose what to track", "Expand Tasks and verification in General to control evidence, reviews and reminders.", "The task controls include verification and activity protection."],
-    ["image-settings", "Budget images", "Choose how many captures stay in context and the size of comparison tiles.", "The image settings show the current budget and reuse options."],
+    ["image-settings", "Budget images", "Choose how many captures stay in context.", "The image settings show the current budget and reuse options."],
     ["compaction", "Check the preset", "Smart Compaction needs an Enhanced preset. The status here shows that none is loaded.", "A fresh profile has no active Enhanced engine or profile ceiling."],
     ["host-controls", "Manage the host", "Restart and shutdown affect every connected session. Review running work first.", "DSH controls offers separate restart and shutdown actions."]
   ]],
   ["Verification", [
-    ["criteria", "Pin a requirement", "Use /criteria set to specify the header the CSV export must include.", "The Work composer names the Project and Hours columns."],
     ["check", "Run the test", "The first row contains data. The test expected the column names first.", "The agent explains why the CSV test failed."],
-    ["failure", "Inspect the failure", "Link the check to C1. Expand the row to see which test exited with an error.", "The Verification tab shows check 25 failed with exit 1."],
-    ["edit", "Fix the export", "The agent edits one line and reruns the test. Review the file change in Chat.", "The export.mjs edit card shows one added and one removed line."],
-    ["verified", "Confirm the fix", "Use the exact paths from /artifacts. Link the fresh result to C1 and review its scope.", "Check 96 passed with no later tracked edits in scope."]
-  ]],
-  ["Check details", [
-    ["unknown", "Check the paths", "A test can exit successfully with unknown coverage. Inspect /artifacts and match the paths exactly.", "The scope has missing or unobserved paths."],
-    ["mobile", "Review on mobile", "On a narrow screen, look under the tab overflow menu for Verification.", "A phone-width view shows the passing check and the three recent results."]
+    ["edit", "Fix the export", "The agent edits one line and reruns the test. Open Verification to see the new result.", "The export.mjs edit card shows one added and one removed line."]
   ]]
 ];
 const $ = s => document.querySelector(s);

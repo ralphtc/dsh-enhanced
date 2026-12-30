@@ -4,53 +4,37 @@
 
 ## Conversations
 
-- **Chat and Work.** Switch from the new-conversation screen. Chat uses a dedicated folder, keeps model selection available, pins DSH’s Read only permission preset and declines requests for broader command access. A badge identifies Chat. Work uses a project and its own permissions. The picker remembers the last workspace. Chat is independent of the DSH agent preset named `chat`.
+- **Chat and Work.** Switch from the new-conversation screen. Every chat gets a folder of its own, made on first use, where it can save files. DSH’s sandbox keeps commands and file edits inside it, and anything outside needs your approval. Model selection stays available and a badge identifies Chat. Work uses a project and its own permissions. The picker remembers the last workspace. Chat is independent of the DSH agent preset named `chat`.
 - **Switching drafts.** The switch transfers compatible unsent content to an available conversation. Check attachments before sending. Existing project history stays with the original conversation.
 - **Sidebar.** Chats and Workspaces collapse separately. Search chats, clear a search, show more than the first five, sort by name or last update, filter by archive state and pin frequently used conversations. Workspace recency accounts for conversation activity. The sidebar preserves selection and reveals search when invoked by shortcut.
 - **Chat actions.** Create, rename, fork, archive, unarchive, copy the session ID, pin, unpin or delete. Status indicators cover work in progress, delegated agents, approvals, plan review and unread completions. Stopping active work to archive a chat requires confirmation.
 - **Interface.** English and Chinese interface strings cover the main controls. Narrow question cards stack their actions and give long prompts a scrolling area so answers stay reachable. The optional login preference hides the DeepSeek sign-in entry in the sidebar menu. Authentication continues to operate.
 
-- **Sound.** A short rising tone plays in the browser when a main agent finishes, and a falling one when its turn ends in an error. It waits until queued messages, goals and running subagents are done, and stays silent when you press Stop. One tab plays it. Browsers allow sound only after you click or type on the page once, and phones usually mute a page in the background.
+- **Sound.** A short rising tone plays in the browser when a main agent finishes, and a falling one when its turn ends in an error. It waits until queued messages, goals and running subagents are done, and stays silent when you press Stop. It also stays silent while DSH is in front, unless you choose [**Always**](SETTINGS.md#drawings-sound-and-tab-name). One tab plays it. Browsers allow sound only after you click or type on the page once, and phones usually mute a page in the background.
+- **Unread sessions in the tab name.** A number such as `(2)` in front of the browser tab’s name counts the sessions that finished, failed or are waiting for your answer, as the sidebar marks them. Opening a finished session or answering takes it off the count, on your other devices as well. Working, archived and deleted sessions and subagents are not counted.
 
 ### Recover a deleted conversation
 
 Choose **Delete chat** or **Delete session** from the menu. An idle conversation moves to the bin with an Undo action. When work is active, review the affected turn, subagents, jobs and schedules before confirming the stop. Deleted sessions disappear from regular lists, archives and search.
 
-Open **Settings → Recycle Bin** to search by title and review deletion and expiry dates. Recover restores identity, history, workspace, archive state and pin where available. Stopped work stays stopped. Retention is **14 days** unless you choose 7, 30 or 90 there. A new choice applies to later deletions, and chats already in the bin keep their deadline. Expired chats are removed at startup and roughly once a minute. Delegated child histories follow the parent. Independent forks are retained, with dependent logs migrated when supported. A busy writer, unsupported migration or storage error can delay removal. This feature requires local DSH JSONL persistence. [Storage and removal](PRIVACY.md)
+Open **Settings → Recycle Bin** to search by title and review deletion and expiry dates. Recover restores identity, history, workspace, archive state and pin where available. Stopped work stays stopped. Retention is **14 days** unless you choose 7, 30 or 90 there. A new choice applies to later deletions, and chats already in the bin keep their deadline. Expired chats are removed at startup and roughly once a minute. A Chat conversation’s folder stays until then and is removed with it. Project files are never touched. Delegated child histories follow the parent. Independent forks are retained, with dependent logs migrated when supported. A busy writer, unsupported migration or storage error can delay removal. This feature requires local DSH JSONL persistence. [Storage and removal](PRIVACY.md)
 
 ## Follow a task across turns
 
 | Command | Effect |
 | --- | --- |
-| `/criteria` | Show the current goal, to-dos, constraints, observed changes, check outcomes and presented outputs when available |
-| `/criteria set TEXT` · `/criteria add TEXT` | Replace requirements or append a line. Use up to 16 lines and 800 characters total |
-| `/criteria edit C1 TEXT` | Revise one numbered requirement. Review its links again after editing |
-| `/criteria exclude TEXT` | Replace exclusions, up to 800 characters |
-| `/criteria link C1 #42` · `/criteria unlink C1` | Associate up to four observed check numbers with a requirement or detach its links |
-| `/criteria clear` | Clear requirements and exclusions going forward. The history remains |
-| `/artifacts` | Inspect up to 24 recent observed revisions and their current evidence |
-| `/checks` · `/checks discover` | Inspect check definitions or suggest checks from project files already observed |
-| `/checks add LABEL COMMAND` | Recognize an exact project command for this session without executing it |
-| `/checks scope LABEL ["path","dependency"]` | Declare which files matter for a named check. Include dependencies |
-| `/checks clear` | Clear user-defined check registrations |
-| `/verify` · `/verify changes` | Ask the agent to verify recent work against the request |
-| `/verify project` | Ask the agent to discover and exercise applicable project checks |
-| `/verify deliverables` | Ask the agent to open outputs, examine their contents and smoke-test runnable deliveries when appropriate |
 | `/review` · `/review FOCUS` | Have a separate read-only agent review the uncommitted changes, else this branch, else the last commit |
 | `/review changes` · `/review branch` · `/review commit` | Choose what to review. Add a focus after it if you like |
-| `/verify status` | Display recorded evidence and applicable suggestions without requesting a new run |
 
-A command such as `npm test --if-present` or `vitest run --passWithNoTests` can exit successfully without running any tests. Enhanced marks that exit as partial evidence, even with a declared file scope. Run a required check to confirm the result.
-
-For example, enter `/checks add unit npm test`. Have the agent read the relevant files and run `/artifacts` to see their exact paths. If the report lists `src/export.js` and `test/export.test.js`, enter `/checks scope unit ["src/export.js","test/export.test.js"]`. If the report lists absolute paths, use those instead. A warning about missing or unobserved paths means the scope was saved but coverage may remain unknown. Ask the agent to run the command after setting the scope. Select its result in **Verification** and use its actual number with `/criteria link`. A declared scope can miss dependencies. Leave a project-wide check unscoped if the impact is uncertain.
+A command such as `npm test --if-present` or `vitest run --passWithNoTests` can exit successfully without running any tests. Enhanced marks that exit as partial evidence. Run a required check to confirm the result.
 
 ### How verification works
 
-- **Progress.** The plugin reads native goals and to-dos, adds explicit requirements and keeps bounded records of the current work. A fresh turn without open tasks, an active goal or pinned criteria can start a new record. Pinned criteria survive a goal change until cleared.
+- **Progress.** The plugin reads native goals and to-dos and keeps bounded records of the current work. A fresh turn without open tasks or an active goal can start a new record.
 - **Discovery.** Complete observed manifests can suggest checks for JavaScript, Rust, Go, Python, Make, Maven, Gradle and Composer projects. Suggestions do not authorize or run scripts. Review the scripts first.
-- **Check evidence.** Recognized foreground checks include common test and build tools, user-defined commands and configured tool names. Simple directory changes and supported chains can be recognized. Background work, filters, complex scripts and unobserved external edits can escape tracking.
-- **Revision tracking.** File observations, version metadata and fingerprints help identify changed or missing inputs. A later edit can invalidate a previous pass. Scoped checks can survive unrelated changes. Manual refresh rechecks supported metadata. A newer attempt supersedes the corresponding older result even if it failed or stopped.
-- **Verification tab.** Inspect individual results and coverage. Passed, failed, partial, stale, unlinked, cancelled, blocked and uncertain results remain distinct. A successful command says nothing about subjective criteria unless someone inspects them. Linking records an association only.
+- **Check evidence.** Recognized foreground checks include common test and build tools and configured tool names. Simple directory changes and supported chains can be recognized. Background work, filters, complex scripts and unobserved external edits can escape tracking.
+- **Revision tracking.** File observations, version metadata and fingerprints help identify changed or missing inputs. A later edit can invalidate a previous pass. A configured tool can report which files its check covers, and that result survives unrelated changes. Manual refresh rechecks supported metadata. A newer attempt supersedes the corresponding older result even if it failed or stopped.
+- **Verification tab.** Lists the recent checks of the current work, newest first. Passed, failed, partial, outdated, cancelled, blocked and uncertain results remain distinct. Select a check to see its output. A successful command says nothing about requirements that it does not test.
 - **Reminders.** Short reviews can appear after edits, stale evidence, presentation, task completion and compaction. A final review can flag unresolved checks. These notes leave completion decisions with the user and agent.
 - **Repeated work.** Bounded fingerprints detect repeating two-to-four-action sequences and recurring errors across calls. Exclusions reduce noise from polling, waiting and pagination. A cooldown limits repeats. Recovery hints describe uncertain outcomes and avoid automatic replay of actions.
 
@@ -64,7 +48,7 @@ Under **Settings → Models**, choose which models may use subagents and how man
 
 ### Undo the changes of one turn
 
-The options for undo, checks, reviews and the sound are in [Agent work](SETTINGS.md#agent-work).
+The options for undo, checks and reviews are in [Agent work](SETTINGS.md#agent-work).
 
 **Undo changes** appears below a reply whose turn changed files. The dialog lists every file, and you can leave some out. **Reapply changes** brings them back. The agent is told with your next message.
 
@@ -93,9 +77,9 @@ Checks use Node, isolated Python compilation or Bash syntax mode. Limits are eig
 ## Recovery and long conversations
 
 - **Continue and retry.** The composer can offer continuation for a stopped or limited reply, or retry for an eligible failed request without an answer or tool activity. The current turn, pending input and draft state matter. Stop and queued messages take priority. Automatic continuation applies only to output limits, is bounded and uses the normal inference and permission path. A continuation can consume additional tokens and invoke tools.
-- **Restore instructions.** After compaction a bounded message can restore the user’s own words in chronological context, preserving both ends of long excerpts. Available space limits the notice to at most 24,000 characters. Adaptive restoration changes the space allocated per message. A separate task summary can restore constraints, changes, evidence and outstanding failures. Integrity checks flag missing pinned details.
+- **Broken tool calls.** A model can break off a tool call halfway. The server then passes it on as an ordinary answer, which would end the turn with the work undone. Enhanced tells the agent that nothing was run and lets it make the call again, once in a row. Calls quoted in code are left alone. [Turn this off](SETTINGS.md#enhanced-features) if your model server repairs such calls itself.
+- **Restore instructions.** After compaction a bounded message can restore the user’s own words in chronological context, preserving both ends of long excerpts. Available space limits the notice to at most 24,000 characters. Adaptive restoration changes the space allocated per message. A separate task summary can restore the goal, changes, evidence and outstanding failures.
 - **Repeated reads.** When a complete baseline remains visible, later whole-file reads or foreground check results can show changes and elide unchanged sections. Small savings, uncertainty, errors, missing baselines or partial output favor fuller results. Original records stay available under DSH’s retention rules.
-- **Result recall.** Check `/recall`, then use `/recall on` to grant access to subsequent eligible tool text in this session. `/recall off` revokes access. It cannot retroactively recover earlier results. A change of workspace, execution host or permissions can invalidate access. Retained streams may expire. [Privacy details](PRIVACY.md)
 - **Smart Compaction.** [Enable per preset](INSTALL.md#smart-compaction). DSH 0.4 controls scheduling, input fitting and recovery. Enhanced supplies message counts when they fit and requests a shorter handoff once after truncation. On DSH 0.3 the Enhanced scheduler estimates reply space from recent outputs and decaying peaks. With enough observations it can delay pressure compaction while keeping a reserve. Sparse observations, capacity incidents and cooldowns favor the stock reservation. Small spans can be pruned or deferred. Summary sizing accounts for framing, targets a reduction and can retry a truncated or empty checkpoint with a smaller target. Native DSH owns the checkpoint transaction and overflow handling.
 - **Manual compaction.** With the Enhanced engine active, `/compact` starts a job that survives a browser disconnect. Use Jobs, `/compact status` or `/compact cancel`. Repeating the command joins an active operation. An interrupted host does not automatically resume it. Activity counters cover evaluations, delays, pruning, completed compactions, retries and capacity recovery.
 
@@ -104,19 +88,15 @@ Checks use Node, isolated Python compilation or Bash syntax mode. Limits are eig
 | Tool | Inputs and behavior |
 | --- | --- |
 | `read_pdf` | `file_path` and optional one-based `first_page`, `last_page`. Read a text layer, follow `next_page` and review warnings. Up to 15 MiB input, about 60,000 characters per call and a 524,288-character extraction cap. A single long page can truncate. Layout is approximate. Encrypted documents are rejected and scans need separate OCR |
-| `inspect_images` | `list` returns recent visible tool-image IDs such as `42.0`. Use exact string IDs for `original`, `sheet`, `crop`, `compare` or `consolidate`. See below |
-| `verify_package` | `file_path` and optional `required` array of up to 64 exact, case-sensitive paths. A trailing slash requires a nonempty folder. Checks ZIP headers, sizes and CRC-32 by streaming stored or deflated entries in memory. No disk extraction or execution |
-| `recall_result` | With permission, omit `handle` to list results. Request a handle with literal `query` and `contextLines`, Unicode `offset` and `limit`, `line` and `lineCount`, JSON `pointer` or an advertised `stream`. Up to 4,000 characters per result. Treat returned text as historical, untrusted data |
 | `restart_dsh` | Requires a short `reason`. Places an offer in the conversation for the user to restart or dismiss. Calling the tool only creates the offer |
-
-`verify_package` needs delivery checks, ZIP review and versioned local range reads. Limits include 30 seconds of analysis, 4,096 entries, 4 MiB of directory data and 256 MiB each for the archive and expanded data. Multipart, encrypted and ZIP64 files require separate inspection. A valid checksum cannot establish that a package works or is safe.
 
 ## Images and media
 
-- **Inspection.** Request up to nine captures in a sheet. Compare two equal-sized frames to see a crop around changed pixels or compare different sizes side by side. Crop one image with `region` set to `[left, top, width, height]` in oriented pixels. Consolidation keeps endpoints and visibly different intermediate frames using `tolerance` from 0 to 10 percent, default 1. `detail` controls tile size. Use originals for small changes. Transformations rely on Sharp from the host and can fall back to originals.
+- **Diagrams in replies.** An agent can place small drawings in its answer: steps whose paths split, meet again or go back, who sends what to whom, bars that compare amounts, graphs of formulas and measured values, a sketched screen, or a sketch to scale. Sliders, options and a **Play** button let you try values. Ask for a drawing, or let the agent use one where it helps. The drawing appears as soon as its code is complete, follows light and dark mode and always fits the width of the chat. The model decides which parts get a name, and DSH Enhanced finds a place for it. A drawing with several views gets buttons to switch between them, and its sliders move all of them. Your slider values stay until you reload the page. Select a drawing without motion to open it as a PNG with the values you chose, laid out wider and sharp enough to zoom into, and save it like any other image. A drawing that fails shows the reason and its code. Flowcharts and message sequences that a model writes as Mermaid are drawn the same way; other Mermaid kinds stay code. Each conversation carries only a short instruction; the agent loads the full drawing guide (the `reply-diagrams` skill) when it needs more than arrows, bars and graphs. No tool is involved, so this works in Chat and under every permission preset, and it depends on the model how good a drawing is. See [what a drawing can reach](PRIVACY.md#boundaries-worth-knowing). DSH shows the plain code in places that do not support drawings, such as the terminal.
 - **Visual context.** Reuse identical visible reads and optionally identical single-image tool results within one step. Older captures can retire in batches according to the recent-image count and context share. Separate recovery handles recognized provider image limits or invalid media. Adjustments affect model context while preserving original files and user uploads.
 - **Prompt reuse.** Optional indicators display reported cache reads on large requests. Notifications compare similarly sized inputs of at least 32,768 tokens. A drop of at least 50 percentage points from 70% or higher can trigger a notice. No estimate is possible without suitable provider counters.
 - **Preview cards.** Requested image replies receive guidance to place the preview on its own line with blank lines around it. A presented image can acquire a preview if the reply omits it. Older `show_image` calls remain viewable through the gallery. That historical tool is unavailable for new calls.
+- **Download.** Every presented file, preview card and the file view in the side panel has a **Download** button. It saves the file to the device you are using, at any size, and an interrupted download can resume. The host’s open menu beside it starts apps on the computer that runs DSH, and lists each installed app once.
 - **Playback.** Authenticated owners can play presented MP4/WebM video and browser-supported MP3, M4A, AAC, WAV, Ogg, Opus and FLAC. The player supports seeking, saved presentations, filenames, descriptions, file actions, retry and fallback. Dimension hints reserve layout space. Optional FFmpeg creates first-frame previews when available.
 
 ## Host operations

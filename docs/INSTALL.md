@@ -14,9 +14,9 @@ Install on a trusted [DSH Web host](../README.md#compatibility). The plugin uses
    ```
 
 3. Run `dsh web --dump-config` locally. Expect a single `id: dsh-enhanced` row. Avoid sharing complete configuration dumps.
-4. Wait for running work to finish, restart DSH and refresh the page. Check the Chat and Work selector, the General settings and `/verify status` in a new conversation.
+4. Wait for running work to finish, restart DSH and refresh the page. Check the Chat and Work selector, the General settings and the Verification tab in a new conversation.
 
-If the host needs a package manager or missing dependencies, prepare them first. Python 3 and Bash support extra parse checks. Sharp enables image transforms. FFmpeg is optional for media previews. The Recycle Bin requires DSH’s local JSONL session store. Other storage backends and service supervisors should be evaluated in a disposable profile.
+If the host needs a package manager or missing dependencies, prepare them first. Python 3 and Bash support extra parse checks. FFmpeg is optional for media previews. The Recycle Bin requires DSH’s local JSONL session store. Other storage backends and service supervisors should be evaluated in a disposable profile.
 
 ## Upgrading to RC.8
 
@@ -30,7 +30,7 @@ On DSH 0.4, DSH itself decides when to compact, so the Smart Compaction switch a
 
 ### From RC.6 or earlier
 
-**Settings → General → Agent work** controls turn undo, project checks, edit hints, the completion sound and `/review`. These features start enabled. Use a trusted project for the first run. Project checks can run local tools and read project configuration. Undo can keep local copies of uncommitted files, including sensitive material, for up to seven days and 2 GB by default. Review [storage and permissions](PRIVACY.md) before opening a workspace.
+**Settings → General → Agent work** controls turn undo, project checks, edit hints and `/review`. The drawings in replies and the finish sound have their own rows above it. These features start enabled. Use a trusted project for the first run. Project checks can run local tools and read project configuration. Undo can keep local copies of uncommitted files, including sensitive material, for up to seven days and 2 GB by default. Review [storage and permissions](PRIVACY.md) before opening a workspace.
 
 **Settings → Models** lets each model work alone or use a chosen number of agents, including the main agent. Existing models keep DSH’s behavior until you change a setting. **Recycle Bin** retention remains 14 days by default. Changing it affects future deletions only.
 
@@ -73,7 +73,7 @@ To revert, remove only generated overrides or restore the original engine name i
 
 ## Build and test
 
-Use a dedicated DSH installation containing `node_modules/@deepseek-ai`, the host’s Pi libraries and Sharp. In the source checkout, use a clean dependency install and run the suite before packing.
+Use a dedicated DSH installation containing `node_modules/@deepseek-ai` and the host’s Pi libraries. In the source checkout, use a clean dependency install and run the suite before packing.
 
 ```sh
 export DSH_INSTALL_DIR="/path/to/test-dsh"

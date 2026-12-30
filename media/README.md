@@ -8,13 +8,7 @@ These light-mode captures come from DSH Web 0.3.0-rc.4 in a disposable profile. 
 
 ## Follow one requirement from failure to a passing check
 
-### 1. Decide what the file must contain
-
-In **Work**, enter `/criteria set The CSV starts with the column names Project and Hours.` This creates requirement C1. Add further requirements with `/criteria add` to keep the existing ones.
-
-![A Work conversation in Fieldnotes with the CSV requirement entered in the composer](screens/criteria.png)
-
-### 2. Reproduce the problem
+### 1. Reproduce the problem
 
 The sample project has an export function and a Node test. The input row contains Atlas and 42 hours. The test expects two lines.
 
@@ -23,42 +17,31 @@ Project,Hours
 Atlas,42
 ```
 
-Ask the agent to run `node --test export.test.mjs` and explain the result before editing. The first run returned only the data row.
+In **Work**, ask the agent to run `node --test export.test.mjs` and explain the result before editing. The first run returned only the data row.
 
 ![The agent identifies the missing Project and Hours header](screens/check.png)
 
-### 3. Link the failure
+### 2. Look at the check
 
-Open **Verification**. Select a recent check to inspect its tool call. In Chat, enter `/criteria link C1 #25` using the number shown in your session. Return to Verification and expand C1. The example shows exit code 1.
+Open **Verification**. The run is listed as **Failed** with its exit code. Select it to see the output of the command.
 
-![Expanded C1 with a failed check and its exit code](screens/failure.png)
+### 3. Inspect the change
 
-### 4. Inspect the change
-
-Use `/checks add csv node --test export.test.mjs` to recognize this specific command. Ask the agent to read the implementation and test, then add the header. Select the edit card to review the changed line.
+Ask the agent to add the header. Select the edit card to review the changed line.
 
 ![DSH records one added line and one removed line in export.mjs](screens/edit.png)
 
-### 5. Resolve an unknown result
+The earlier run is now marked as **Outdated**, because a file changed after it.
 
-A passing test can have **Unknown** coverage. In this example the first scope used relative names, while the file observations used full paths. The two strings must match exactly. When you save a scope with unmatched paths, the plugin now gives a reminder.
+### 4. Confirm the fix
 
-![A successful run has unknown coverage because the declared paths do not match observed paths](screens/unknown.png)
-
-1. Run `/artifacts` and copy the quoted paths of the implementation and its test. Read any missing file first.
-2. Enter `/checks scope csv ["<first path>","<second path>"]` with the actual paths from the report. Account for any other dependencies that could change the outcome.
-3. Ask the agent to rerun the command. Use the latest check number in `/criteria link C1 #96`.
-4. Open **Verification** and choose **Refresh**. Expand the result to confirm its status and freshness. Review subjective requirements separately.
-
-![The scoped check passed after correcting the paths and rerunning the test](screens/verified.png)
+Ask the agent to rerun the test and choose **Refresh** in **Verification**. The new run is listed as **Check passed**. A passing test covers only what it tests, so review everything else yourself.
 
 On a narrow screen the tab can move into the overflow menu beside **Trajectory**.
 
-<img src="screens/mobile.png" width="320" alt="Mobile Verification view with the passing check expanded">
-
 ## Chat and recovery
 
-Choose **Chat** for a general question. The badge shows that DSH applies read-only command permissions. Tools with their own storage or external actions still need care. Choose **Work** when you want to edit a project.
+Choose **Chat** for a general question. The chat can save files in its own folder, and DSH asks before a command changes anything else. Tools with their own storage or external actions still need care. Choose **Work** when you want to edit a project.
 
 ![Chat is selected for a question about sharing a CSV](screens/chat.png)
 
@@ -76,7 +59,7 @@ Open **Settings → General → Enhanced features** to customize this Web profil
 
 ![Chat, navigation and media switches in Enhanced features](screens/features.png)
 
-Scroll down to adjust context recovery, reminders and the five agent tools. Turning off a tool removes it from future requests. Enabling recall still requires `/recall on` in each session. [Review the defaults and dependencies](../docs/SETTINGS.md#enhanced-features).
+Scroll down to adjust context recovery, reminders and the agent tools. Turning off a tool removes it from future requests. [Review the defaults and dependencies](../docs/SETTINGS.md#enhanced-features).
 
 ![Context recovery, answered-message reminders and individual tool switches](screens/tools.png)
 
@@ -87,7 +70,7 @@ Expand **Tasks and verification** in **Settings → General** to choose which ev
 <details>
 <summary>Image context, Smart Compaction and host controls</summary>
 
-**Image context** controls reuse of identical captures, the visual budget and the resolution of comparison tiles.
+**Image context** controls reuse of identical captures and the visual budget.
 
 ![Image reuse and budget settings](screens/image-settings.png)
 

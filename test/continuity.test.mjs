@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { taskState, reviewMessage, renderReview, evidence } from "../lib/task-quality.js";
 import { revisions, scopePaths, ageOf, artifactReport } from "../lib/artifacts.js";
 import { changeReport, reduceCheck } from "../lib/check-output.js";
+import { checkOutcome } from "../lib/verification.js";
 
 const on = {tasks:true, evidence:true, restore:true, reminders:true, artifacts:true, integrity:true, differential:true};
 function fixture(events = []) {
@@ -20,36 +21,37 @@ function fixture(events = []) {
 	return {session,events,record,add,state,report,checkpoint};
 }
 
-test("supersession, pins, clears and bounded error evidence across checkpoints and replay",()=>{
+test("goals, clears and bounded error evidence across checkpoints and replay",()=>{
 	const f=fixture();
 	const invoke=(callId,isError,params="private payload")=>{
 		f.add("tool/call",{name:"arbitrary",callId,arguments:params});
 		f.add("tool/result",{message:{toolCallId:callId,isError}},{surfaceOp:"append"});
 	};
-	f.record({kind:"criteria",criteria:"use draft"});
+	// Sessions from earlier versions hold records of features that are gone.
+	f.record({kind:"criteria",criteria:"old requirement",exclusions:"old exclusion"});
+	f.record({kind:"rules",rules:{key:"project/test"},scopes:{"project/test":["a"]}});
+	f.record({kind:"criterion-links",ids:[2],index:0,pinned:0});
 	f.add("goal/change",{goal:{id:"g",objective:"make slides",phase:"active"}});
 	f.add("todo/write",{todos:[{content:"check layout",status:"pending"}]});
 	invoke("one",true); invoke("two",true);
-	f.record({kind:"criteria",criteria:"use final",exclusions:"no images"});
-	const first=f.checkpoint("make slides");
-	assert.match(first,/absent in summary.*criteria, exclusions/);
+	const first=f.checkpoint("short");
+	assert.match(first,/absent in summary\): objective/);
+	assert.match(first,/make slides/);
 	assert.match(first,/arbitrary ×2/);
 	assert.match(first,/check layout/);
-	assert.doesNotMatch(first,/private payload|use draft/);
+	assert.doesNotMatch(first,/private payload|old requirement|old exclusion/);
 	assert.equal(reviewMessage(f.session,on),undefined);
 	invoke("three",false,"different payload");
-	assert.match(f.checkpoint("make slides use final no images"),/arbitrary ×2/);
+	assert.match(f.checkpoint("make slides"),/arbitrary ×2/);
 	invoke("four",false);
 	const resumed=fixture(structuredClone(f.events));
-	const second=resumed.checkpoint("make slides use final no images");
+	const second=resumed.checkpoint("make slides");
 	assert.doesNotMatch(second,/absent in summary|arbitrary/);
-	resumed.record({kind:"criteria",criteria:"",exclusions:""});
 	resumed.add("goal/change",{operation:"clear"});
 	for (let i=0;i<2;i++) {
 		const cleared=resumed.checkpoint("obsolete");
-		assert.match(cleared,/criteria and exclusions have been cleared/);
 		assert.match(cleared,/previous goal was cleared/);
-		assert.doesNotMatch(cleared,/use final|no images|use draft/);
+		assert.doesNotMatch(cleared,/make slides/);
 	}
 	assert.doesNotMatch(resumed.checkpoint("missing",{...on,integrity:false}),/previous goal/);
 });
@@ -61,7 +63,7 @@ test("explicit dependency scope, unrelated edits, simultaneous edits, deletion a
 	emit(a,"1"); emit(dep,"2");
 	f.add("deliverables/presented",{files:[{path:a}]});
 	const exec={name:"validator"};
-	const check=evidence(exec,{value:{verification:{status:"passed",paths:[a],dependencies:[dep]}}},{},["validator"]);
+	const check=evidence(exec,{value:{verification:{status:"passed",paths:[a],dependencies:[dep]}}},["validator"]);
 	assert.deepEqual(check.paths,[a,dep]);
 	f.add("tool/call",{name:"validator",callId:"t"});
 	f.record({...check,callId:"t"});
@@ -71,7 +73,6 @@ test("explicit dependency scope, unrelated edits, simultaneous edits, deletion a
 	assert.match(f.report(),/outside fresh check scopes/);
 	emit(dep,"4");
 	assert.match(f.report(),/stale after edit in scope/);
-	assert.match(artifactReport(f.state()).join(" "),/validator .*passed .*stale after edit in scope/);
 	f.add("tool/call",{name:"validator",callId:"concurrent"});
 	emit(a,"2");
 	f.record({...check,callId:"concurrent"});
@@ -159,7 +160,7 @@ test("invalid scopes never turn a pass into a task-wide success, including repla
 		const f=fixture();
 		f.record({kind:"edit",files:["a"],count:1});
 		f.add("tool/call",{name:"validator",callId:"v"});
-		const check=evidence({name:"validator"},{meta:{verification:{status:"passed",...scope}}},{},["validator"]);
+		const check=evidence({name:"validator"},{meta:{verification:{status:"passed",...scope}}},["validator"]);
 		assert.equal(check.invalidScope,true);
 		f.record({...check,callId:"v"});
 		assert.match(f.report(),/invalid or unavailable scope[\s\S]*No successful/);
@@ -237,42 +238,40 @@ test("metadata refresh stays in the same host and workspace and fails closed",as
 	assert.equal((await probe()).unconfirmed.size,1);
 });
 
-import { criterionChange } from "../lib/criteria.js";
-test("criterion links follow scoped checks across retries, edits and replay without accepting work",()=>{
+test("a check outcome follows retries, edits, permissions and replay",()=>{
 	const f=fixture();
-	const command=input=>f.record(criterionChange(f.state(),input,on));
 	const edit=path=>f.record({kind:"edit",files:[path],count:1,revisions:[{path,action:"edited",key:path,version:String(f.events.length)}]});
 	const check=(callId,status,paths,params="same")=>{
 		f.add("tool/call",{name:"quality",callId,arguments:params});
 		return f.record({kind:"check",name:"quality",callId,status,...(paths?{paths}:{})});
 	};
-	const report=()=>renderReview(f.state(),on,false,true);
-	command("set First");command("add Second");command("add Third");
+	const outcomes=(g=f)=>[...g.state().checks.values()].map(c=>checkOutcome(g.state(),c,on));
+	const row=()=>outcomes().at(-1);
 	edit("a");edit("b");
-	const pass=check("one","passed",["a","b"]), partial=check("two","passed",null,"unscoped");
-	command("link C1 #"+pass);
-	command("link C2 #"+pass+" #"+partial);
-	assert.match(report(),/C1 .*check passed/);
-	assert.match(report(),/C2 .*partial/);
-	assert.match(report(),/C3 .*unlinked/);
-	assert.doesNotMatch(f.report(),/C1 check passed/);
-	assert.match(f.report(),/C3 unlinked/);
-	assert.doesNotMatch(renderReview(f.state(),{...on,coverage:false},false,true),/C1 |Criterion evidence/);
-	edit("unrelated");assert.match(report(),/C1 .*check passed/);
-	edit("b");assert.match(report(),/C1 .*outdated/);
-	check("three","failed",["b","a"]);assert.match(report(),/C1 .*failed/);
-	check("four","passed",["a","b"]);assert.match(report(),/C1 .*check passed/);
-	assert.equal(renderReview(fixture(structuredClone(f.events)).state(),on,false,true),report());
-	command("edit C2 Replacement");
-	assert.match(report(),/C2 .*unlinked/);
-	assert.match(report(),/C1 .*check passed/);
-	assert.throws(()=>command("link C1 #999999"));
-	assert.throws(()=>command("link C42 #"+partial));
-	assert.throws(()=>command("add "+"x".repeat(801)));
-	command("unlink C1");assert.match(report(),/C1 .*unlinked/);
-	command("link C1 #"+partial);command("exclude scope changed");
-	assert.equal(f.state().links.size,0);
-	command("clear");assert.doesNotMatch(report(),/C1 /);
+	check("one","passed",["a","b"]);
+	assert.equal(row().status,"check passed");
+	edit("unrelated");assert.equal(row().status,"check passed");
+	edit("b");assert.equal(row().status,"outdated");
+	assert.equal(row().reason,"b");
+	check("two","failed",["b","a"]);assert.equal(row().status,"failed");
+	check("three","passed",["a","b"]);assert.equal(row().status,"check passed");
+	assert.equal(row().callId,"three");
+	assert.deepEqual(outcomes(fixture(structuredClone(f.events))),outcomes());
+	f.add("tool/call",{name:"quality",callId:"bad",arguments:"same"});
+	f.add("tool/result",{message:{toolCallId:"bad",isError:true}},{surfaceOp:"append"});
+	assert.equal(row().status,"unknown");
+	assert.equal(row().callId,"bad");
+	check("four","passed",null,"unscoped");
+	assert.equal(row().status,"check passed");
+	f.add("tool/call",{name:"quality",callId:"five",arguments:"unscoped"});
+	f.add("permission/preset");
+	f.record({kind:"check",name:"quality",callId:"five",status:"passed"});
+	assert.equal(row().status,"unknown","a result that started under other permissions does not count");
+	check("six","passed",null,"unscoped");
+	assert.equal(row().status,"check passed");
+	edit("anything");assert.equal(row().status,"outdated");
+	for (let i=0;i<20;i++) check("other"+i,"passed",null,"n"+i);
+	assert.equal(f.state().checks.size,8);
 });
 
 test("typed tool failures expose bounded recovery hints without interpreting prose",()=>{
@@ -281,70 +280,12 @@ test("typed tool failures expose bounded recovery hints without interpreting pro
 		const f=fixture();
 		f.add("tool/call",{callId:"id",name:"arbitrary",arguments:"sensitive"});
 		f.add("tool/result",{message:{toolCallId:"id",isError:true},error:{code,message:"private failure text"}},{surfaceOp:"append"});
-		const review=renderReview(f.state(),on,false,true);
+		const review=renderReview(f.state(),on,true);
 		assert.ok(review.includes(expected));
 		assert.doesNotMatch(review,/sensitive|private failure text/);
 		assert.equal(f.report(),"");
 		assert.ok(f.checkpoint("checkpoint").includes(expected));
 	}
-});
-
-import { coverageRows } from "../lib/criteria.js";
-test("linked evidence outlives eviction, compaction and replay, but never outranks a retry or edit",()=>{
-	const f=fixture();
-	const cmd=input=>f.record(criterionChange(f.state(),input,on));
-	const check=(id,command,exit)=>{
-		f.add("tool/call",{name:"bash",callId:id,arguments:{command}});
-		return f.record({kind:"check",name:"npm test",callId:id,exit,paths:["dep"]});
-	};
-	const edit=()=>f.record({kind:"edit",files:["dep"],count:1,revisions:[{path:"dep",action:"edited",version:String(f.events.length),key:"dep"}]});
-	cmd("set verify export");
-	edit();
-	const id=check("first","npm test -- export",1);
-	cmd("link C1 #"+id);
-	for(let i=0;i<20;i++)check("other"+i,"npm test -- "+i,0);
-	const row=(s=f.state(),prefs=on)=>coverageRows(s,prefs)[0];
-	assert.equal(f.state().checks.size,8);
-	assert.equal(row().status,"failed");
-	assert.equal(row(f.state(),{...on,keepLinked:false}).status,"unknown");
-	assert.match(f.checkpoint("summary"),/C1 failed/);
-	assert.deepEqual(row(fixture(structuredClone(f.events)).state()),row());
-	check("retry","npm test -- export",0);
-	assert.equal(row().status,"check passed");
-	assert.equal(row().results[0].callId,"retry");
-	for(let i=20;i<30;i++)check("other"+i,"npm test -- "+i,0);
-	edit();
-	assert.equal(row().status,"outdated");
-	assert.match(row().results[0].reason,/dep/);
-	f.add("tool/call",{name:"bash",callId:"bad",arguments:{command:"npm test -- export"}});
-	f.add("tool/result",{message:{toolCallId:"bad",isError:true}},{surfaceOp:"append"});
-	assert.equal(row().status,"unknown");
-	assert.equal(row().results[0].callId,"bad");
-	cmd("edit C1 new export");
-	assert.equal(row().status,"unlinked");
-});
-
-test("rule changes and permission transitions invalidate linked checks including in-flight results",()=>{
-	const f=fixture();
-	const cmd=input=>f.record(criterionChange(f.state(),input,on));
-	const declare=paths=>f.record({kind:"rules",rules:{key:"project/test"},scopes:{"project/test":paths}});
-	const start=callId=>f.add("tool/call",{name:"bash",callId,arguments:{command:"check"}});
-	const finish=callId=>f.record({kind:"check",name:"project/test",callId,exit:0,paths:["a"]});
-	cmd("set verify");
-	declare(["a"]);
-	f.record({kind:"edit",files:["a"],count:1,revisions:[{path:"a",action:"edited",version:"v",key:"a"}]});
-	start("one");cmd("link C1 #"+finish("one"));
-	const status=()=>coverageRows(f.state(),on)[0].status;
-	assert.equal(status(),"check passed");
-	declare(["a","b"]);
-	assert.equal(status(),"unknown");
-	declare(["a"]);
-	start("two");finish("two");
-	assert.equal(status(),"check passed");
-	start("three");
-	f.add("permission/preset");
-	finish("three");
-	assert.equal(status(),"unknown");
 });
 
 test("optional shell checks qualify zero exits, preserve failures and stay partial after replay", () => {
@@ -367,18 +308,16 @@ test("optional shell checks qualify zero exits, preserve failures and stay parti
 	}
 	for (const legacy of [false, true]) {
 		const f = fixture();
-		f.record(criterionChange(f.state(), "set Run suite", on));
 		f.record({kind:"edit", files:["a"], count:1, revisions:[{path:"a", action:"edited", key:"a", version:"1"}]});
 		const call = {name:"bash", callId:"t", arguments:{command:commands[0]}};
 		f.add("tool/call", legacy ? {...call, arguments:JSON.stringify(call.arguments)} : call);
 		const check = legacy ? {kind:"check",exit:0} : evidence(call,{value:{exitCode:0}});
-		const id = f.record({...check, name:"project/suite", callId:"t", paths:["a"]});
-		f.record(criterionChange(f.state(), "link C1 #"+id, on));
+		f.record({...check, name:"project/suite", callId:"t", paths:["a"]});
 		for (const session of [f, fixture(structuredClone(f.events))]) {
-			const report = renderReview(session.state(),on,false,true);
-			assert.match(report, /C1 .*partial.*optional check may have been skipped/);
-			assert.match(report, /No successful recognized check/);
-			assert.doesNotMatch(report, /check passed/);
+			assert.match(session.report(), /No successful recognized check/);
+			const outcome = checkOutcome(session.state(),[...session.state().checks.values()][0],on);
+			assert.equal(outcome.status, "partial");
+			assert.match(outcome.reason, /optional check may have been skipped/);
 		}
 	}
 });
@@ -390,7 +329,7 @@ test("replay after rewinds and workspace changes respects the active reminder se
 		for (let i=0; i<12; i++) {
 			if (i===6) f.add("workspace-root/change");
 			f.add("turn/start");
-			f.record({kind:"criteria",criteria:"Requirement "+i});
+			f.add("goal/change",{goal:{id:"g"+i,objective:"Requirement "+i,phase:"active"}});
 			f.record({kind:"edit",files:["artifact"+i],count:1});
 			f.add("tool/call",{callId:String(i), name:"bash", arguments:{command:"npm test"}});
 			f.record({kind:"check",callId:String(i), name:"npm test",exit:i%2});

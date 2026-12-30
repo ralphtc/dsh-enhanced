@@ -11,7 +11,8 @@ import * as StorageJson from '@deepseek-ai/dsh-storage-json';
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain';
 import Workspace from '@deepseek-ai/dsh-workspace';
 import { RecycleBin, RETENTION_MS, recycleBinDomain } from '../lib/recycle-bin.js';
-import { mkdtemp, rm, access } from 'node:fs/promises';
+import { registerChatMode } from '../lib/chat-mode.js';
+import { mkdtemp, rm, access, mkdir, writeFile, symlink, chmod, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import assert from 'node:assert/strict';
@@ -89,7 +90,31 @@ try {
  await bin.delete('native-busy',{stopActivity:true});
  assert.deepEqual(stopped,['native-busy']); assert.equal(ctx.sessions.get('native-busy'),undefined);
  assert.deepEqual((await bin.list()).map(item=>[item.sessionId,(item.expiresAt-item.deletedAt)/86_400_000]),[['native-busy',30]]);
+ // A Chat conversation's own folder: kept while the chat can be recovered, removed with it. Everything else stays.
+ let chat; await mount({name:'fixture-chat',apply(scope){ chat=registerChatMode(scope,{home:join(home,'chat')}); }}); bin.ownFolder=chat.ownFolder;
+ const there=path=>access(path).then(()=>true,()=>false), folder=id=>join(chat.home,id), project=join(home,'project');
+ await mkdir(join(chat.home,'.dsh-media')); await mkdir(project); await writeFile(join(project,'keep.txt'),'project');
+ for (const [id,cwd] of [['chat-a',chat.home],['chat-b',chat.home],['work-a',project]]) {
+   const made=await ctx.agents.create({sessionId:id,meta:{cwd}}); await ctx.sessions.flush(made.agent.session);
+   if (cwd!==chat.home) continue;
+   await mkdir(join(folder(id),'sub'),{recursive:true}); await writeFile(join(folder(id),'table.csv'),'a,b',{mode:0o400}); await symlink(project,join(folder(id),'linked'));
+ }
+ await bin.delete('chat-a'); await bin.delete('work-a');
+ assert(await there(join(folder('chat-a'),'table.csv')),'a deleted chat keeps its files');
+ await bin.restore('chat-a'); assert(await there(join(folder('chat-a'),'table.csv')),'and has them after recovery');
+ await bin.delete('chat-a'); now+=30*86_400_000-1; await bin.sweep(); assert(await there(folder('chat-a')),'up to the deadline');
+ if (process.getuid?.()!==0) {
+   await chmod(join(folder('chat-a'),'sub'),0o500); await writeFile(join(folder('chat-a'),'x'),''); await chmod(folder('chat-a'),0o500); now+=1; await bin.sweep();
+   const [stuck]=(await bin.list()).filter(item=>item.sessionId==='chat-a'); assert.match(stuck.error,/EACCES|EPERM/); assert.equal(await ctx.sessionPersistence.stat('chat-a'),undefined,'files that cannot be removed never keep the conversation');
+   await chmod(folder('chat-a'),0o700); await chmod(join(folder('chat-a'),'sub'),0o700);
+ } else now+=1;
+ await bin.sweep();
+ assert(!await there(folder('chat-a')),'removed with the chat'); assert(!(await bin.list()).some(item=>['chat-a','work-a'].includes(item.sessionId)));
+ assert.deepEqual((await readdir(chat.home)).sort(),['.dsh-media','AGENTS.md','chat-b'],'other chats and shared files stay');
+ assert(await there(join(project,'keep.txt')),'project files stay, linked or the folder of a deleted Work conversation');
+ assert.deepEqual([{id:'x',cwd:project},{id:'s',cwd:chat.home,origin:'subagent'},{id:'.dsh-media',cwd:chat.home},{id:'..',cwd:chat.home},{id:'a/b',cwd:chat.home},{cwd:chat.home}].map(chat.ownFolder),Array(6).fill(undefined));
  await domain.close();
+ console.log('PASS a chat keeps its own folder in the bin and takes it along when it expires (' + compression + ')');
  console.log('PASS native Cordis/AgentRegistry/SessionStore/JSONL/Workspace/SQLite delete, recover and purge (' + compression + ')');
  console.log('PASS native workspace/session-activity refusal and workspace/session-stop on delete (' + compression + ')');
 } finally { await bin?.close(); for (const f of fibers.reverse()) await f.dispose(); await rm(home,{recursive:true,force:true}); }

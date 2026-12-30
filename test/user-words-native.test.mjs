@@ -188,9 +188,6 @@ try {
 		assert.equal(calls.at(-1).plan.text, answer);
 		return calls.at(-1);
 	};
-	const criteria = async input => (await ctx.commands.execute(agent, "/criteria" + input, [], new AbortController().signal)).result;
-	assert.equal((await criteria(" set Preserve the footer")).kind, "success");
-	assert.equal((await criteria(" exclude External assets")).kind, "success");
 	agent.session.append("todo/write", { todos: [{ content: "Inspect export", status: "pending" }] });
 	const first = await compactAndAsk("Fill in the next form.", "Filled with Native for every language.");
 	assert.equal(sent(first).split(rule).length - 1, 1);
@@ -202,23 +199,19 @@ try {
 	console.log("PASS after a real compaction the user's earlier rule reaches the model verbatim, once, and is not repeated while still visible");
 
 	const second = await compactAndAsk("Fill in another form.", "Done again.");
-	assert.match(sent(second), /Preserve the footer/);
-	assert.match(sent(second), /External assets/);
 	assert.match(sent(second), /Inspect export/);
-	assert.equal((await criteria(" clear")).kind, "success");
-	assert.doesNotMatch((await criteria("")).text, /Preserve the footer|External assets/);
 	assert.equal(sent(second).split(rule).length - 1, 1);
 	assert.equal(sent(second).split("The user's own messages from earlier").length - 1, 1);
 	console.log("PASS a later compaction restores the words again from the log, never nesting an earlier restore inside the new one");
 
 	const correction = "Correction: keep the language fields empty.";
-	assert.equal((await criteria(" set Keep the new layout")).kind, "success");
+	agent.session.append("todo/write", { todos: [{ content: "Keep the new layout", status: "pending" }] });
 	plans.push({ text: "Noted." }); agent.followup(user(correction)); await settle(agent);
 	for (let i=0; i<5; i++) {
 		const text = sent(await compactAndAsk("Continue section "+i, "Section done."));
 		for (const marker of [rule, correction, "Keep the new layout", "The user's own messages from earlier"])
 			assert.equal(text.split(marker).length-1, 1, marker);
-		assert.doesNotMatch(text, /Preserve the footer|External assets/);
+		assert.doesNotMatch(text, /Inspect export/);
 	}
 	const disable = bindUiPreferences({
 		read: () => ({ quality:{tasks:false, evidence:false, restore:false, reminders:false} }),

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { taskState,renderReview } from "../lib/task-quality.js";
-import { coverageRows } from "../lib/criteria.js";
+import { checkOutcome } from "../lib/verification.js";
 import { ProgressWindow,registerProgress } from "../lib/progress.js";
 import { createIdleGuard,admit } from "../lib/activity.js";
 
@@ -12,10 +12,10 @@ const call=callId=>({type:"tool/call",data:{name:"arbitrary",callId,arguments:{k
 const fail=(code,toolCallId="retry")=>({type:"tool/result",surfaceOp:"append",data:{message:{isError:true,toolCallId},
 	error:{code,message:"private error"}}});
 const base=[
-	record({kind:"criteria",criteria:"Verify output",exclusions:"omit originals"}),
-	call("one"),record({kind:"check",callId:"one",name:"arbitrary",exit:0}),
-	record({kind:"criterion-links",ids:[2],index:0,pinned:0})
+	{type:"goal/change",data:{goal:{id:"g",objective:"Verify output",phase:"active"}}},
+	call("one"),record({kind:"check",callId:"one",name:"arbitrary",exit:0})
 ];
+const outcome=s=>checkOutcome(s,[...s.checks.values()].at(-1),prefs);
 for (const [code,expected] of Object.entries({
 	TOOL_NOT_STARTED:"not started",ABORTED_BEFORE_DISPATCH:"not started",TOOL_TIMEOUT:"timed out",
 	TOOL_OUTCOME_UNKNOWN:"uncertain",OUTCOME_UNCERTAIN:"uncertain",ECONNRESET:"uncertain",
@@ -28,31 +28,29 @@ for (const [code,expected] of Object.entries({
 	const live=taskState(session);
 	events.push({type:"compaction/prune",data:{}},{type:"compaction/summary",data:{summary:"short"}});
 	for (const s of [taskState(session),taskState(snapshot(structuredClone(events)))]) {
-		const [row]=coverageRows(s,prefs);
-		assert.equal(row.status,expected);
-		assert.equal(row.results[0].exit,undefined);
-		assert.equal(row.results[0].callId,"retry");
-		const review=renderReview(s,prefs,true,true);
+		assert.equal(outcome(s).status,expected);
+		assert.doesNotMatch(outcome(s).reason,/exit/);
+		assert.equal(outcome(s).callId,"retry");
+		const review=renderReview(s,prefs,true);
 		assert.match(review,/Verify output/);
-		assert.match(review,/omit originals/);
 		assert.doesNotMatch(review,/private/);
-		assert.doesNotMatch(renderReview(s,{...prefs,recoveryHints:false},true,true),/before repeating|permission decision/);
+		assert.doesNotMatch(renderReview(s,{...prefs,recoveryHints:false},true),/before repeating|permission decision/);
 	}
 	events.push(call("three"),record({kind:"check",callId:"three",name:"arbitrary",exit:0}));
-	assert.equal(coverageRows(taskState(session),prefs)[0].status,"partial");
+	assert.equal(outcome(taskState(session)).status,"check passed");
 	assert.equal(live.failures.size,1); // only a durable success clears the error
 	events.push({type:"tool/result",surfaceOp:"append",data:{message:{toolCallId:"three",isError:false}}});
 	assert.equal(taskState(session).failures.size,0);
 });
-test("unmatched repair events never invent links and prior retries cannot overwrite a newer result",()=>{
+test("unmatched repair events never touch a result and prior retries cannot overwrite a newer result",()=>{
 	const events=[...base,fail("TOOL_NOT_STARTED","orphan")];
 	const session=snapshot(events);
-	assert.equal(coverageRows(taskState(session),prefs)[0].status,"partial");
-	assert.match(renderReview(taskState(session),prefs,true,true),/not started/);
+	assert.equal(outcome(taskState(session)).status,"check passed");
+	assert.match(renderReview(taskState(session),prefs,true),/not started/);
 	events.push(call("old"),call("retry"),fail("TOOL_TIMEOUT"),fail("TEST_FAILURE","old"));
-	assert.equal(coverageRows(taskState(session),prefs)[0].status,"timed out");
+	assert.equal(outcome(taskState(session)).status,"timed out");
 	events.push({type:"working-directory/change",data:{}});
-	assert.equal(coverageRows(taskState(session),prefs)[0].status,"unlinked");
+	assert.equal(taskState(session).checks.size,0);
 	assert.equal(taskState(session).failures.size,0);
 });
 

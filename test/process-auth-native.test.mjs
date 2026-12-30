@@ -127,7 +127,6 @@ try {
 	for (const index of [1, 2, 3, 6]) {
 		assert.equal((await call(video + index, { headers: ranged })).status, 404);
 	}
-	assert.equal((await call(video + "0&view=download", { headers: { cookie } })).status, 400);
 	assert.equal(head.headers.get("content-disposition"), null);
 	assert.equal((await call(video + "0&view=poster", { headers: { cookie } })).status, 404, "a broken MP4 cannot produce a thumbnail");
 	assert.equal((await call(video + "4&view=poster", { headers: { cookie } })).status, 404);

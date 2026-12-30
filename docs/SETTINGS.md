@@ -17,7 +17,7 @@ These preferences use DSH storage and apply to the host profile. Chat list filte
 
 ### Enhanced features
 
-Open **Settings → General → Enhanced features**. These switches start on to preserve existing behavior. **Reminders for messages already answered** follows your profile, which defaults to off. Other settings, such as automatic continuation and result recall consent, keep their own defaults.
+Open **Settings → General → Enhanced features**. These switches start on to preserve existing behavior. **Reminders for messages already answered** follows your profile, which defaults to off. Other settings, such as automatic continuation, keep their own defaults.
 
 Changes apply to the current Web profile. Other open tabs refresh their preferences when they become visible. A change affects future requests and leaves work already in progress, stored conversations and prior tool results intact.
 
@@ -39,15 +39,13 @@ Changes apply to the current Web profile. Other open tabs refresh their preferen
 | Image reply guidance (`imageGuidance`) | Omit the instruction to embed requested images in the final reply |
 | Earlier messages (`restoreMessages`) | Skip the extra copy of user messages after compaction. Task notes have separate controls |
 | Image retries (`imageRecovery`) | Skip recovery for rejected images in model requests and compaction. Routine image budgeting is independent |
+| Broken tool calls (`brokenCalls`) | End the turn when a model breaks off a tool call, instead of asking it to make the call again |
 | Syntax checks (`editChecks`) | Skip automatic parsing after edits. A profile that disables checks takes precedence |
 | Answered messages (`answeredNote`) | Choose **Use profile**, **Off**, **Facts only** or **Full reminder**. Facts identifies a reply already given. Full also advises against repeating it |
 
 | Agent tools | What the switch controls |
 | --- | --- |
 | Read text from PDFs (`read_pdf`) | Page-based extraction of existing text |
-| Compare images (`inspect_images`) | Image comparisons and crops |
-| Check ZIP contents (`verify_package`) | Explicit ZIP tests. Delivery checks and archive review must also be enabled. The separate archive guard keeps its own setting |
-| Recall tool results (`recall_result`) | Availability of result recall. Each session still requires `/recall on`. Turning the tool off pauses recall while preserving existing grants. Use `/recall off` to revoke a grant even while the tool is off |
 | Offer a DSH restart (`restart_dsh`) | New restart offers from the agent. Existing cards and manual controls still require confirmation |
 
 These preferences do not override host permissions. Feature overrides use a separate storage domain so earlier versions can still read their original preferences.
@@ -69,18 +67,24 @@ DSH’s delegation instructions already state a limit. Once any model has a sett
 
 Turning a model off or setting its maximum to 1 removes the tools that start subagents, so a local model may read that chat again once. The same goes for giving them back, which also makes DSH repeat its delegation instructions.
 
+### Drawings, sound and tab name
+
+Each has a row of its own in **Settings → General**. The sound’s **Options** appear while it is on.
+
+| Row | Default | What it does |
+| --- | --- | --- |
+| Draw diagrams and sketches in replies (`visuals`) | On | Turn off to show the code of a diagram instead of drawing it, and to omit the instruction and the `reply-diagrams` guide that explain how to draw one |
+| Play a sound when an agent finishes (`completionSound`) | On | Turn off to stay silent |
+| Sound (`completionTone`) | Chime | **Chime**, **Bell** or **Soft**. **Play** tries out the choice |
+| Volume (`completionVolume`) | Normal | **Quiet**, **Normal** or **Loud** |
+| When to play (`completionWhen`) | Only when DSH is in the background | Silent while a DSH window of this browser is in front. Or **Always** |
+| Only after work that took (`completionAfter`) | Any time | Skip work shorter than 10 or 30 seconds, or 1 or 5 minutes |
+| Also after an error (`completionErrors`) | On | Play the falling version when an agent stops with an error |
+| Show unread sessions in the tab name (`tabCount`) | On | Turn off to leave the name of the browser tab to DSH. The sound’s options do not change the number |
+
 ### Agent work
 
 Open **Settings → General → Agent work**. Every feature has its own switch, and its options appear while it is on. **Reset to Defaults** covers this card only. Changes apply from the next turn, edit or review.
-
-| When an agent finishes | Default | What it does |
-| --- | --- | --- |
-| Play a sound (`completionSound`) | On | Turn off to stay silent |
-| Sound (`completionTone`) | Chime | **Chime**, **Bell** or **Soft**. **Play** tries out the choice |
-| Volume (`completionVolume`) | Normal | **Quiet**, **Normal** or **Loud** |
-| When to play (`completionWhen`) | Always | Or only while no DSH window of this browser is in front |
-| Only after work that took (`completionAfter`) | Any time | Skip work shorter than 10 or 30 seconds, or 1 or 5 minutes |
-| Also after an error (`completionErrors`) | On | Play the falling version when an agent stops with an error |
 
 | Undo | Default | What it does |
 | --- | --- | --- |
@@ -122,7 +126,6 @@ These preferences have their own record, so an earlier version can still read th
 | `adaptive` | On | Retire older tool images in batches when the budget is exceeded |
 | `keep` | 2 | Protect 1–12 recent captures during routine budgeting |
 | `share` | 4% | Allocate 1–25% of the available budget to additional images |
-| `tile` | 448 px | Set comparison tile detail from 128 to 768 pixels |
 | `batchReuse` | Off | Reuse an identical single image from the same tool and step |
 | `cachePreview` | Off | Show the most recently reported cache reuse on eligible large requests |
 | `cacheNotice` | Off | Notify on a large drop in reported reuse for comparable requests |
@@ -133,24 +136,20 @@ Expand **Advanced settings** for detailed controls. Disabling a parent feature c
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `tasks` | On | Include goals, to-dos and pinned session criteria |
+| `tasks` | On | Include goals and to-dos |
 | `evidence` | On | Track observed file edits and check outcomes |
 | `restore` | On | Restore task status after compaction |
 | `adaptiveRestore` | On | Spend spare context on longer user messages. Short messages stay whole and long ones share the remaining space. Off uses shorter excerpts |
-| `integrity` | On | Review pinned requirements and error evidence after compaction |
+| `integrity` | On | Review the goal and error evidence after compaction |
 | `reminders` | On | Review progress at milestones |
 | `completionReview` | On | Give one final reminder about unresolved checks |
 | `verificationView` | On | Show details in the conversation’s Verification tab |
-| `coverage` | On | Display evidence linked to individual criteria |
-| `keepLinked` | On | Keep linked checks beyond the recent list |
-| `artifacts` | On | Track revisions and explicit check scopes |
+| `artifacts` | On | Track file revisions |
 | `discovery` | On | Suggest project checks from complete files already read |
 | `customChecks` | Empty | Recognize additional trusted verification tool names. Comma-separated, 64 characters per name and 640 total |
 | `retryReads` | On | Retry a temporary file metadata failure once |
 | `readChanges` | On | Show changes on eligible repeated whole-file reads |
 | `differential` | On | Shorten unchanged sections of repeated foreground check output |
-| `outputRecovery` | On | Include eligible retained shell, terminal and job output after explicit `/recall on` |
-| `adaptiveOutput` | On | Shorten recoverable shell output when context is tight |
 | `deliveryChecks` | On | Inspect supported files on presentation |
 | `archiveReview` | On | Review ZIP directories as part of delivery inspection |
 | `archiveGuard` | On | Withhold presentations with detected sensitive or unsafe entries. Depends on the preceding two checks |

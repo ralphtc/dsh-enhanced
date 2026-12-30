@@ -5,11 +5,9 @@ const guarded=process.argv.includes("--guarded");
 import { registerVerification } from "../lib/verification.js";
 import { registerCheckOutput } from "../lib/check-output.js";
 import * as Persistence from "@deepseek-ai/dsh-session-persistence-jsonl";
-import Pruner from "@deepseek-ai/dsh-compaction-tool-result-pruner";
-import { registerRecall, recall } from "../lib/recall.js";
 import { appendPluginRecord } from "@deepseek-ai/dsh-session-store";
 import { defineTool } from "@deepseek-ai/dsh-tools";
-import { registerTaskQuality, taskState } from "../lib/task-quality.js";
+import { registerTaskQuality, taskState, refreshEvidence, renderReview } from "../lib/task-quality.js";
 // Edit checks through the real DSH loop, tool pipeline and filesystem tools (write,
 // edit, apply_patch over dsh-fs-local in a temporary directory). The provider is a
 // scripted in-memory oracle; no host, model or GPU is used.
@@ -36,7 +34,7 @@ import * as ToolFs from "@deepseek-ai/dsh-tool-fs";
 import { PiAiAdapter } from "@deepseek-ai/dsh-llm-pi-ai";
 import { createProvider } from "@earendil-works/pi-ai/models";
 import { registerAnsweredMessages } from "../lib/answered-messages.js";
-import { bindUiPreferences, saveUiPreferences, featurePreferences } from "../lib/ui-preferences.js";
+import { bindUiPreferences, saveUiPreferences, featurePreferences, qualityPreferences } from "../lib/ui-preferences.js";
 import { registerEditChecks } from "../lib/edit-checks.js";
 
 const NOTE = "Syntax check after this change (parse only; nothing was run):";
@@ -102,49 +100,33 @@ try {
 	const status = registerEditChecks(ctx, {});
 	registerTaskQuality(ctx, appendPluginRecord);
 	registerCheckOutput(ctx);
-	await mount(Pruner, {});
-
-	registerRecall(ctx,appendPluginRecord);
-	let features = { recall_result: false };
+	let features = { editChecks: false };
 	const unbind = bindUiPreferences({
 		read: () => ({}), readFeatures: () => features, writeFeatures: next => { features = next; }
 	});
 	try {
-		assert.equal(ctx.tools.get("recall_result"), undefined);
-		assert.ok(ctx.tools.get("verify_package"));
 		for (const on of [false, true, false, true]) {
-			await saveUiPreferences({ features: { recall_result: on, verify_package: on, editChecks: on } });
-			assert.equal(!!ctx.tools.get("recall_result"), on);
-			assert.equal(!!ctx.tools.get("verify_package"), on);
+			await saveUiPreferences({ features: { editChecks: on } });
 			assert.equal(status().enabled, on);
 			assert.ok(ctx.tools.get("write"));
 		}
-		console.log("PASS profile switches remove and restore tools in the native registry");
+		for (const gone of ["recall_result", "verify_package", "inspect_images"]) assert.equal(ctx.tools.get(gone), undefined);
+		console.log("PASS profile switches apply without a restart");
 	} finally { unbind(); }
 	let builds=0, failCheck=false;
 	ctx.tools.register(defineTool({ name: "bash", description: "Synthetic typed check", parameters: { command: { type: "string", required: true } },
 		output: { schema: { type: "object", additionalProperties: false, properties: {
 			exitCode: { type: "number", required: true }, kind:{type:"string"}, cwd:{type:"string"},
-			stdout:{type:"object",additionalProperties:false,properties:{text:{type:"string"},truncated:{type:"boolean"},spillPath:{type:"string"}}},
-			stderr:{type:"object",additionalProperties:false,properties:{text:{type:"string"},truncated:{type:"boolean"},spillPath:{type:"string"}}}
-		} }, render: (_,v) => [{type:"text", text:(v.stdout?.text ?? "done")+(v.stdout?.spillPath?"\n[output truncated; full output: "+v.stdout.spillPath+"]":"")}] },
-		async execute({command},{agent}) {
-			if(command==="fixture-overflow" || command==="fixture-large") {
-				const spill=command==="fixture-overflow";
-				const spillPath=file("native-stream.log");
-				const text="hello world 123456789\n".repeat(2200)+"error: only middle failure\n"+"result line\n".repeat(2700);
-				if (spill) writeFileSync(spillPath,text);
-				return {exitCode:1,kind:"foreground",cwd:dir,
-					stdout:spill?{text:text.slice(-200),truncated:true,spillPath}:{text,truncated:false},
-					stderr:{text:"",truncated:false}};
-			}
-			if(command==="custom verify") {
+			stdout:{type:"object",additionalProperties:false,properties:{text:{type:"string"},truncated:{type:"boolean"}}},
+			stderr:{type:"object",additionalProperties:false,properties:{text:{type:"string"},truncated:{type:"boolean"}}}
+		} }, render: (_,v) => [{type:"text", text:v.stdout?.text ?? "done"}] },
+		async execute({command}) {
+			if(command==="npm run check") {
 				if(failCheck) throw new Error("failed retry");
 				const text="unchanged test case abc\n".repeat(81)+"changed row "+(++builds)+"\n"+"other case passed\n".repeat(77);
 				return {exitCode:0,kind:"foreground",cwd:dir,stdout:{text,truncated:false},stderr:{text:"",truncated:false}};
 			}
 			if(command==="npm test -- backend") return {exitCode:2};
-			if(command==="fixture-prune") ctx.toolResultPruner.pruneSession(agent.session);
 			return {exitCode: 0};
 		} }));
 	await mount(Loop);
@@ -183,19 +165,18 @@ try {
 
 	assert.equal(taskState(agent.session).changes, 1);
 	assert.match(JSON.stringify(requests.at(-1)), /No successful recognized check/);
-	const criteria = async input => (await ctx.commands.execute(agent, "/criteria" + input, [], new AbortController().signal)).result;
-	await criteria(" set Tests must pass");
+	// Open work keeps its record when the user writes again.
+	agent.session.append("todo/write", { todos: [{ content: "Finish the fixture", status: "pending" }] });
+	const report = async () => renderReview(await refreshEvidence(ctx, agent.session, qualityPreferences(), undefined, appendPluginRecord), qualityPreferences());
 	await turn(agent, [{ name: "bash", arguments: {command:"npm test -- private-value"} }]);
-	assert.match((await criteria("")).text, /npm test .*exit 0, no later tracked edit/);
+	assert.match(await report(), /npm test .*exit 0, no later tracked edit/);
 	assert(!JSON.stringify(events(agent.session).filter(e => e.ignorable)).includes("private-value"));
 	const runCheck = command => turn(agent,[{name:"bash",arguments:{command}}]);
 	await runCheck("npm test -- backend");
-	const backend=(await criteria("")).text.match(/npm test \(#(\d+)\).*exit 2/)[1];
-	await criteria(" link C1 #"+backend);
 	await runCheck("npm test -- frontend");
 	await runCheck("npm test -- --help");
-	const independent=(await criteria("")).text;
-	assert.match(independent,/C1 .*failed/);
+	const independent=await report();
+	assert.match(independent,/npm test \(#\d+\).*exit 2/);
 	assert.equal(taskState(agent.session).checks.size,3);
 	assert(!independent.includes("backend") && !independent.includes("frontend"));
 	let api;
@@ -212,9 +193,9 @@ try {
 	assert.equal((await view(headers,"missing")).status,404);
 	const response=await view(headers);
 	assert.equal(response.status,200);
-	assert.equal(response.body.rows[0].status,"failed");
-	assert.equal(response.body.rows[0].results[0].reason,"exit 2");
-	assert.ok(response.body.rows[0].results[0].callId);
+	assert.deepEqual(response.body.checks.map(c=>c.status),["check passed","failed","check passed"],"the latest check comes first");
+	assert.equal(response.body.checks[1].reason,"exit 2");
+	assert.ok(response.body.checks.every(c=>c.callId && c.name==="npm test"));
 	assert.doesNotMatch(JSON.stringify(response.body),/private-value|frontend|backend/);
 	console.log("PASS verification view authorization, scope and native tool inspection target");
 	// 2. An edit that breaks the file: the note reaches the durable result and the model's next request.
@@ -250,47 +231,33 @@ try {
 	assert.equal(results.length, 2); assert(results[0].isError); assert(!results[0].text.includes(NOTE)); assert(!results[1].text.includes(NOTE));
 	console.log("PASS failed edits and other tools are never annotated");
 
-	assert.match((await criteria("")).text, /stale after edit/);
+	assert.match(await report(), /stale after edit/);
 	assert.match(JSON.stringify(requests.at(-1)), /stale after edit/);
 	const s = status();
 	assert.equal(s.enabled, true); assert.equal(s.failures, 0); assert.equal(s.timeouts, 0); assert.equal(s.reported, 2); assert(s.preexisting >= 1);
 	assert.equal(events(agent.session).findLast(e => e.type === "turn/end").data.reason.kind, "completed");
 	console.log(`PASS status: ${s.calls} checked calls, ${s.reported} reported, ${s.preexisting} pre-existing suppressed, mean ${(s.totalMs / s.calls).toFixed(0)} ms, max ${s.maxMs.toFixed(0)} ms per call`);
 
-	const cmd=async text=>(await ctx.commands.execute(agent,text,[],new AbortController().signal)).result;
-	assert.equal((await cmd("/checks add local custom verify")).kind,"success");
-	const inventory=async()=>(await cmd("/artifacts")).text;
-	assert.match(await inventory(),/tool\.py.*read/);
-	const unmatched = await cmd('/checks scope local ["tool.py"]');
-	assert.equal(unmatched.kind, "success");
-	assert.match(unmatched.text, /missing or unobserved.*\/artifacts/);
-	const matched = await cmd("/checks scope local "+JSON.stringify([file("tool.py")]));
-	assert.equal(matched.kind, "success");
-	assert.doesNotMatch(matched.text, /missing or unobserved/);
-	const verify=()=>turn(agent,[{name:"bash",arguments:{command:"custom verify"}}]);
+	const latest=async()=>(await view(headers)).body.checks[0];
+	const verify=()=>turn(agent,[{name:"bash",arguments:{command:"npm run check"}}]);
 	await verify();
-	const evidenceId=(await criteria("")).text.match(/project\/local \(#(\d+)\).*exit 0/)[1];
-	assert.match((await criteria(" link C1 #"+evidenceId)).text,/C1 .*check passed/);
-	assert.match((await criteria(" add Review layout")).text,/C2 .*unlinked/);
-	await turn(agent,[{name:"write",arguments:{file_path:file("unrelated.md"),content:"doc"}}]);
-	assert.match((await criteria("")).text,/project\/local.*no later tracked edit in scope/);
+	assert.equal((await latest()).status,"check passed");
 	await verify();
 	assert.match(lastToolResultSeen(),/Successful repeat check[\s\S]*changed row 2/);
 	failCheck=true;
 	assert.ok((await verify())[0].isError);
-	assert.match((await criteria("")).text,/project\/local.*latest attempt unknown/);
+	assert.match(await report(),/npm run check.*latest attempt unknown/);
 	failCheck=false;
 	await verify();
-	assert.match((await criteria("")).text,/project\/local.*no later tracked edit in scope/);
+	assert.equal((await latest()).status,"check passed");
 	writeFileSync(file("tool.py"),"updated by another process\n");
-	assert.match((await criteria("")).text,/project\/local.*stale after edit in scope/);
-	assert.match(await inventory(),/tool\.py.*changed.*version changed outside tracked edits/);
-	assert.match((await criteria("")).text,/C1 .*outdated/);
+	assert.equal((await latest()).status,"outdated","an edit outside DSH counts as well");
+	assert.match(await report(),/npm run check.*stale after edit/);
+	assert.match(await report(),/tool\.py.*changed.*version changed outside tracked edits/);
 	await turn(agent,[{name:"read",arguments:{file_path:file("tool.py")}}]);
-	assert.match(await inventory(),/tool\.py.*version changed outside tracked edits/);
-	assert.match((await criteria("")).text,/project\/local.*stale after edit in scope/);
-	assert.equal((await cmd("/checks add unsafe echo ok && other")).kind,"error");
-	await cmd("/checks clear");
+	assert.match(await report(),/tool\.py.*version changed outside tracked edits/);
+	for (const gone of ["/criteria","/artifacts","/checks","/verify status","/recall on"])
+		assert.notEqual((await ctx.commands.execute(agent,gone,[],new AbortController().signal).catch(()=>undefined))?.result?.kind,"success",gone);
 	const chapter = file("chapter.txt");
 	const lines = Array.from({length:100},(_,i)=> "Full line in the chapter " + i);
 	const readChapter = async options => {
@@ -308,47 +275,14 @@ try {
 	assert.match(full,/Full line in the chapter 99/);
 	assert.doesNotMatch(full,/Changes since session result/);
 	console.log("PASS projected file changes",original.length,"to",changed.length,"characters, full window on explicit offset");
-	assert.equal((await cmd("/recall on")).kind,"success");
-	const pad=("a".repeat(80)+"\n").repeat(100);
-	writeFileSync(file("history.txt"),pad+"unique-middle-marker\n"+pad);
-	await turn(agent,[{name:"read",arguments:{file_path:file("history.txt")}}]);
-	// Native replacements must occur during a turn for persisted replay.
-	const prune=()=>turn(agent,[{name:"bash",arguments:{command:"fixture-prune"}}]);
-	await prune();
-	assert.equal(events(agent.session).filter(e=>e.type==="compaction/prune").length,1);
-	const list=await recall(ctx,{},{agent});
-	const entry=JSON.parse(list).historical.find(item=>item.tool==="read");
-	assert.equal(entry.tool,"read");
-	const args={handle:entry.handle,query:"unique-middle-marker"};
-	await turn(agent,[{name:"recall_result",arguments:args}]);
-	assert.match(lastToolResultSeen(),/unique-middle-marker/);
-	await prune();
-	assert.match(await recall(ctx,args,{agent}),/unique-middle-marker/);
-	await runCheck("fixture-overflow");
-	const stream=JSON.parse(await recall(ctx,{},{agent})).historical.find(i=>i.streams?.includes("stdout"));
-	assert.ok(stream,"live typed stream advertised");
-	const readStream=()=>recall(ctx,{handle:stream.handle,stream:"stdout",query:"only middle",contextLines:1},{agent});
-	assert.match(await readStream(),/only middle failure/);
-	writeFileSync(file("native-stream.log"),"new data");
-	assert.doesNotMatch(await readStream(),/new data|only middle failure/);
-	console.log("PASS native stream recovered and replacement rejected");
-	await runCheck("fixture-large");
-	const large=JSON.parse(await recall(ctx,{},{agent})).historical.find(i=>i.tool==="bash" && i.length>70000);
-	assert.equal(large.completeness,"complete");
-	const search={handle:large.handle,line:2201,lineCount:1};
-	assert.equal(JSON.parse(await recall(ctx,search,{agent})).text,"error: only middle failure");
-	assert.match(lastToolResultSeen(),/Partial preview.*recall_result/);
-	assert.match(lastToolResultSeen(),/error: only middle failure/);
-	assert.ok(lastToolResultSeen().length<large.length/3);
-	console.log("Large output",large.length,"model received",lastToolResultSeen().length);
 	const manifest=file("package.json");
 	writeFileSync(manifest,JSON.stringify({packageManager:"npm@10",scripts:{test:"private test implementation",dev:"no"}}));
 	await turn(agent,[read(manifest)]);
-	const plans=(await cmd("/checks discover")).text;
-	assert.match(plans,/npm run test/);
-	assert.doesNotMatch(plans,/private test implementation/);
+	await turn(agent,[write(file("app2.js"),"export const n = 0;")]);
+	assert.match(await report(),/Possible checks[\s\S]*npm run test/);
+	assert.doesNotMatch(await report(),/private test implementation/);
 	writeFileSync(manifest,"{}");
-	assert.doesNotMatch((await cmd("/checks discover")).text,/npm run test/);
+	assert.doesNotMatch(await report(),/npm run test/);
 	const invalid=file("broken.json");
 	writeFileSync(invalid,"{");
 	const [delivered]=await turn(agent,[{name:"present",arguments:{files:[{path:invalid}]}}]);
@@ -356,23 +290,16 @@ try {
 	assert.equal(delivered.isError,false);
 	const archive=file("nested.zip");
 	writeFileSync(archive,Buffer.from("UEsDBBQAAAAAAOV2kV3uQOUFBwAAAAcAAAALAAAAbmVzdGVkLy5lbnZmaXh0dXJlUEsBAhQDFAAAAAAA5XaRXe5A5QUHAAAABwAAAAsAAAAAAAAAAAAAAIABAAAAAG5lc3RlZC8uZW52UEsFBgAAAAABAAEAOQAAADAAAAAAAA==","base64"));
-	const [reviewed]=await turn(agent,[{name:"verify_package",arguments:{file_path:"nested.zip",required:["nested/","assets/"]}}]);
-	assert.match(reviewed.text,/CRC-32 match.*Missing required paths #2.*possible secrets/);
-	assert.doesNotMatch(reviewed.text,/nested\/\.env/);
 	const [held]=await turn(agent,[{name:"present",arguments:{files:[{path:archive}]}}]);
 	assert.match(held.text,/Presentation withheld.*[\s\S]*possible secrets/);
 	assert.ok(!events(agent.session).some(e=>e.type==="deliverables/presented" && e.data.files.some(f=>f.path===archive)));
 	assert.doesNotMatch(held.text,/nested\/\.env/);
-	assert.equal((await cmd("/verify status")).kind,"success");
 	const reminders=()=>events(agent.session).filter(e=>e.type==="user/message" && e.data.source?.kind==="dsh-enhanced-completion").length;
 	const prior=reminders();
 	await turn(agent,[write(file("retry.js"),"export const n = 1;"), {name:"bash",arguments:{command:"npm test -- backend"}}]);
 	assert.equal(reminders(),prior+1,"a failed check triggers one bounded review in a real agent loop");
 	await turn(agent,[write(file("pass.js"),"export const n = 2;"), {name:"bash",arguments:{command:"npm test"}}]);
 	assert.equal(reminders(),prior+1,"no reminder on a clean turn");
-	assert.equal((await cmd("/verify changes")).kind,"success");
-	await agent.whenIdle();
-	assert.ok(events(agent.session).some(e=>e.type==="user/message" && e.data.source?.kind==="dsh-enhanced-verify"));
 	console.log("PASS observed project discovery, stale invalidation and non-blocking native delivery inspection");
 	assert.equal(quiet(),false);
 	if (guarded) {
@@ -407,15 +334,13 @@ try {
 		assert.equal(reminders().filter(k=>k==="dsh-enhanced-progress").length,1);
 		console.log("PASS native repeated-call and Enhanced cycle reminders do not overlap");
 	}
+	const recorded=[...taskState(agent.session).checks.values()].map(c=>c.name);
 	await handle.dispose();
 	handles.pop();
 	const restored=await ctx.agents.resume({resumeSessionId:"edit-checks",agentOptions:{...target,maxTokens:32768}});
 	handles.push(restored);
 	const owner={agent:restored.agent};
-	assert.equal(JSON.parse(await recall(ctx,search,owner)).text,"error: only middle failure");
-	assert.match(await recall(ctx,args,owner),/unique-middle-marker/);
-	await ctx.commands.execute(owner.agent,"/recall off",[],new AbortController().signal);
-	assert.doesNotMatch(await recall(ctx,args,owner),/unique-middle-marker/);
+	assert.deepEqual([...taskState(owner.agent.session).checks.values()].map(c=>c.name),recorded,"the record of checks survives a restart");
 	if (guarded) {
 		const path=file("shared.txt");
 		assert.ok((await turn(owner.agent,[write(path,"bad")]))[0].isError);
@@ -423,7 +348,7 @@ try {
 		assert.ok(!(await turn(owner.agent,[read(path),write(path,"resumed")]))[1].isError);
 		console.log("PASS resumed session requires a fresh read");
 	}
-	console.log("PASS exact checks and native projected prune recovery");
+	console.log("PASS recorded checks after a restart");
 	// Disabled by config: no listener at all.
 	const off = registerEditChecks(new Context(), false);
 	assert.equal(off().enabled, false);
