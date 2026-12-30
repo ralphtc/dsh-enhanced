@@ -18,6 +18,14 @@ Install on a trusted [DSH Web host](../README.md#compatibility). The plugin uses
 
 If the host needs a package manager or missing dependencies, prepare them first. Python 3 and Bash support extra parse checks. FFmpeg is optional for media previews. The Recycle Bin requires DSH’s local JSONL session store. Other storage backends and service supervisors should be evaluated in a disposable profile.
 
+## Upgrading from RC.8 to the source build
+
+The Verification tab now lists checks and their
+output. Automatic checks and `/review` remain. The tools `inspect_images`,
+`verify_package` and `recall_result` and commands `/recall`, `/verify`, `/criteria`,
+`/checks` and `/artifacts` have been retired. Remove references to them in saved
+instructions. [Review how chat files are stored and deleted](PRIVACY.md).
+
 ## Upgrading to RC.8
 
 RC.8 runs on DSH 0.3 and 0.4. RC.7 was made for DSH 0.3. **If you plan to move to DSH 0.4, install RC.8 first, then upgrade DSH.**

@@ -2,26 +2,13 @@
 
 DSH Enhanced brings everyday improvements to **DeepSeek Harness Web**, including separate folders for chats, interactive diagrams in replies, file previews, conversation recovery and project checks.
 
-**Latest download 3.24.0-rc.8** · [Feature guide](docs/FEATURES.md) · [Settings](docs/SETTINGS.md) · [Installation and upgrades](docs/INSTALL.md) · [Data and permissions](docs/PRIVACY.md)
-
-## Changes since the last download
-
-The source branch can show interactive diagrams, formula plots and multiple views
-of a drawing in chat. Each new chat gets a separate folder for its files. The
-browser tab counts unread sessions, and the completion sound stays quiet while
-DSH is in front by default. File cards support downloads and inline media on DSH 0.4.
-
-**Upgrading from 3.24.0-rc.8** — The Verification tab now lists checks and their
-output. Automatic checks and `/review` remain. The tools `inspect_images`,
-`verify_package` and `recall_result` and commands `/recall`, `/verify`, `/criteria`,
-`/checks` and `/artifacts` have been retired. Remove references to them in saved
-instructions. [Review how chat files are stored and deleted](docs/PRIVACY.md).
+[Feature guide](docs/FEATURES.md) · [Settings](docs/SETTINGS.md) · [Installation and upgrades](docs/INSTALL.md) · [Data and permissions](docs/PRIVACY.md)
 
 ## What you can do
 
 | Feature | How it works |
 | --- | --- |
-| **Organize conversations** | Use **Chat** for questions and **Work** for projects. Switch with an unsent draft, search past chats, pin favorites and collapse each sidebar section independently. Hear a short sound when an agent finishes. |
+| **Organize conversations** | Use **Chat** for questions and **Work** for projects. Switch with an unsent draft, search past chats, pin favorites and collapse each sidebar section independently. See unread sessions in the browser tab and choose when to hear the completion sound. |
 | **Recover work** | Undo the file changes of a single turn, continue an interrupted reply or restore a deleted chat. On hosts with local JSONL storage, the Recycle Bin keeps deleted conversations for 14 days, or 7, 30 or 90 if you prefer. |
 | **Manage long sessions** | Restore earlier requests after compaction, limit repeated screenshots and choose when to continue automatically. |
 | **Read and preview files** | Ask for specific pages of a text-based PDF, play supported audio and video in the conversation, and download any presented file to the device you are using. |
@@ -36,7 +23,7 @@ instructions. [Review how chat files are stored and deleted](docs/PRIVACY.md).
 
 ## Get started
 
-Choose the plugin `.tgz` and its checksum from [GitHub Releases](https://github.com/ralphtc/dsh-enhanced/releases). [Read the RC.8 upgrade notes](docs/INSTALL.md#upgrading-to-rc8) before you start.
+Choose the plugin `.tgz` and its checksum from [GitHub Releases](https://github.com/ralphtc/dsh-enhanced/releases). [Review the upgrade guide](docs/INSTALL.md) before you start.
 
 1. Back up the Web profile. Keep the installation archive in a stable folder on the DSH host.
 2. Select the archive in **Plugins → Add plugin**, or run this command on the host.
@@ -66,6 +53,6 @@ The demo uses scripted replies in DSH Web. The agent runs a real Node test, fixe
 
 ## Compatibility
 
-RC.8 supports DSH Web 0.3.0-rc.4 and 0.4.0-rc.1 with Node.js 24.24.0 on Linux x64. No companion plugin, dedicated GPU or specific model is required. Desktop and other platforms remain unverified.
+Tested on DSH Web 0.3.0-rc.4 and 0.4.0-rc.1 with Node.js 24.24.0 on Linux x64. No companion plugin, dedicated GPU or specific model is required. Desktop and other platforms remain unverified.
 
 [Build and test from source](docs/INSTALL.md#build-and-test) · [Optional dependencies](docs/INSTALL.md#install-a-bundle) · [MIT license](LICENSE) · [Third-party notices](docs/NOTICES.md)
