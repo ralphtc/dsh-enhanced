@@ -4,7 +4,7 @@
 
 ## Conversations
 
-- **Chat and Work.** Switch from the new-conversation screen. Every chat gets a folder of its own, made on first use, where it can save files. DSH’s sandbox keeps commands and file edits inside it, and anything outside needs your approval. Model selection stays available and a badge identifies Chat. Work uses a project and its own permissions. The picker remembers the last workspace. Chat is independent of the DSH agent preset named `chat`.
+- **Chat and Work.** Switch from the new-conversation screen. Every chat gets a folder of its own, made on first use, where it can save files. DSH uses that folder as the workspace for confined commands and edits. [Host permissions and temporary directories](PRIVACY.md) also apply. Model selection stays available and a badge identifies Chat. Work uses a project and its own permissions. The picker remembers the last workspace. Chat is independent of the DSH agent preset named `chat`.
 - **Switching drafts.** The switch transfers compatible unsent content to an available conversation. Check attachments before sending. Existing project history stays with the original conversation.
 - **Sidebar.** Chats and Workspaces collapse separately. Search chats, clear a search, show more than the first five, sort by name or last update, filter by archive state and pin frequently used conversations. Workspace recency accounts for conversation activity. The sidebar preserves selection and reveals search when invoked by shortcut.
 - **Chat actions.** Create, rename, fork, archive, unarchive, copy the session ID, pin, unpin or delete. Status indicators cover work in progress, delegated agents, approvals, plan review and unread completions. Stopping active work to archive a chat requires confirmation.

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, readFile, writeFile, symlink, mkdir, lstat, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Context } from "@deepseek-ai/cordis";
 import SessionStore from "@deepseek-ai/dsh-session-store";
@@ -29,7 +29,10 @@ import SystemPrompt from "@deepseek-ai/dsh-system-prompt";
 import { scopeTarget } from "@deepseek-ai/dsh-scope";
 import { registerChatMode, ensureChatHome, chatPathTest, CHAT_INSTRUCTIONS, CHAT_TITLE } from "../lib/chat-mode.js";
 
-const home = await mkdtemp(join(tmpdir(), "dsh-chat-mode-"));
+// On Linux the host may grant the entire system /tmp directory to confined
+// commands. Use a private fixture outside that shared scratch area.
+const fixtureRoot = process.platform === "linux" ? homedir() : tmpdir();
+const home = await mkdtemp(join(fixtureRoot, ".dsh-chat-mode-"));
 const chatHome = join(home, "chat"), work = join(home, "work");
 const ctx = new Context(), fibers = [], warnings = [];
 const log = { info() {}, debug() {}, warn(line) { warnings.push(line); }, error(line) { warnings.push(line); } };
@@ -164,8 +167,6 @@ try {
 			return (result.stdout + result.stderr).trim();
 		};
 		const quoted = path => "'" + path.replaceAll("'", "'\\''") + "'";
-		// This test's home is in the temporary folder, which DSH replaces for each
-		// command, so what counts is what reaches the real files.
 		const written = async path => {
 			await run(chat, `echo from-the-chat > ${quoted(path)}`);
 			return (await readFile(path, "utf8").catch(() => "")).includes("from-the-chat");
